@@ -1,0 +1,1578 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>코우미의 블록블라스트 (Block Blast)</title>
+  <style>
+    :root {
+      --bg-dark: #0f172a;
+      --bg-panel: #1e293b;
+      --bg-card: #273549;
+      --grid-empty: #131c31;
+      --grid-border: rgba(148, 163, 184, 0.16);
+      --text-main: #f8fafc;
+      --text-sub: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #a855f7;
+      --success: #22c55e;
+      --danger: #ef4444;
+      --gold: #facc15;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    body {
+      font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+      background: radial-gradient(circle at top, #1e293b 0%, var(--bg-dark) 65%);
+      color: var(--text-main);
+      min-height: 100dvh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 12px;
+      overflow-x: hidden;
+    }
+
+    /* 화면 흔들림 애니메이션 (줄 클리어 / 게임오버 피드백) */
+    @keyframes shake {
+      0%, 100% { transform: translate(0, 0) rotate(0deg); }
+      20% { transform: translate(-5px, 3px) rotate(-0.6deg); }
+      40% { transform: translate(5px, -3px) rotate(0.6deg); }
+      60% { transform: translate(-4px, -2px) rotate(-0.4deg); }
+      80% { transform: translate(4px, 2px) rotate(0.4deg); }
+    }
+
+    .shake {
+      animation: shake 0.28s ease-in-out;
+    }
+
+    /* 점수 팝업 애니메이션 */
+    @keyframes floatUp {
+      0% {
+        opacity: 1;
+        transform: translate(-50%, 0) scale(0.85);
+      }
+      60% {
+        opacity: 1;
+        transform: translate(-50%, -26px) scale(1.1);
+      }
+      100% {
+        opacity: 0;
+        transform: translate(-50%, -44px) scale(0.95);
+      }
+    }
+
+    .score-popup {
+      position: fixed;
+      z-index: 999;
+      pointer-events: none;
+      font-weight: 900;
+      font-size: clamp(1rem, 3.5vw, 1.45rem);
+      color: #fde047;
+      text-shadow: 0 3px 10px rgba(0, 0, 0, 0.75);
+      animation: floatUp 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* 블록 소멸 깜빡임/확대 효과 */
+    @keyframes blastCell {
+      0% { transform: scale(1); filter: brightness(1.8); }
+      50% { transform: scale(1.18); filter: brightness(2.4); background: #ffffff; }
+      100% { transform: scale(0); opacity: 0; }
+    }
+
+    .cell-blasting {
+      animation: blastCell 0.28s ease-out forwards;
+      z-index: 5;
+    }
+
+    .app-container {
+      width: 100%;
+      max-width: 520px;
+      background: rgba(30, 41, 59, 0.88);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 22px;
+      padding: 16px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+    }
+
+    /* 화면 전환 */
+    .screen {
+      display: none;
+    }
+    .screen.active {
+      display: block;
+    }
+
+    /* 상단 헤더 & 상태 HUD */
+    .hud-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .brand-title {
+      font-size: clamp(1.15rem, 4vw, 1.45rem);
+      font-weight: 900;
+      background: linear-gradient(90deg, #38bdf8, #a855f7, #f472b6);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      letter-spacing: -0.02em;
+    }
+
+    .btn-mini {
+      background: var(--bg-card);
+      color: var(--text-main);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.12s, background 0.15s;
+    }
+    .btn-mini:hover {
+      background: #334155;
+    }
+    .btn-mini:active {
+      transform: scale(0.95);
+    }
+
+    .stats-bar {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .stat-box {
+      background: var(--bg-dark);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 14px;
+      padding: 8px 10px;
+      text-align: center;
+    }
+
+    .stat-label {
+      font-size: 0.72rem;
+      color: var(--text-sub);
+      font-weight: 600;
+    }
+
+    .stat-value {
+      font-size: clamp(1.05rem, 3.8vw, 1.35rem);
+      font-weight: 900;
+      margin-top: 2px;
+      color: var(--text-main);
+    }
+
+    .stat-value.score-highlight {
+      color: #38bdf8;
+    }
+    .stat-value.combo-active {
+      color: #facc15;
+    }
+
+    .controls-guide {
+      font-size: 0.76rem;
+      color: var(--text-sub);
+      background: rgba(15, 23, 42, 0.65);
+      border-radius: 10px;
+      padding: 7px 10px;
+      margin-bottom: 12px;
+      text-align: center;
+      line-height: 1.4;
+    }
+
+    /* 8x8 게임 보드 */
+    .board-wrapper {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      max-width: 420px;
+      margin: 0 auto 14px;
+      background: var(--bg-dark);
+      border: 2px solid rgba(148, 163, 184, 0.22);
+      border-radius: 16px;
+      padding: 8px;
+      box-shadow: inset 0 4px 14px rgba(0, 0, 0, 0.55);
+    }
+
+    .board-grid {
+      width: 100%;
+      height: 100%;
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      grid-template-rows: repeat(8, 1fr);
+      gap: 4px;
+    }
+
+    .cell {
+      background: var(--grid-empty);
+      border-radius: 6px;
+      border: 1px solid var(--grid-border);
+      transition: transform 0.1s, background 0.12s, box-shadow 0.12s;
+      position: relative;
+    }
+
+    /* 키보드 커서 표시 */
+    .cell.cursor {
+      outline: 2.5px solid #ffffff;
+      outline-offset: -1px;
+      z-index: 4;
+    }
+
+    /* 배치 가능 미리보기 */
+    .cell.preview-valid {
+      background: rgba(56, 189, 248, 0.34) !important;
+      border-color: #7dd3fc !important;
+      box-shadow: inset 0 0 8px rgba(125, 211, 252, 0.6);
+    }
+
+    /* 배치 불가 미리보기 */
+    .cell.preview-invalid {
+      background: rgba(239, 68, 68, 0.35) !important;
+      border-color: #fca5a5 !important;
+    }
+
+    /* 완성 예정 줄 하이라이트 */
+    .cell.line-ready {
+      box-shadow: 0 0 10px rgba(250, 204, 21, 0.85), inset 0 0 8px rgba(254, 240, 138, 0.7);
+      border-color: #fde047 !important;
+    }
+
+    /* 채워진 블록 색상 */
+    .block-filled {
+      border: none !important;
+      box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.4), inset 0 -3px 4px rgba(0, 0, 0, 0.35), 0 2px 5px rgba(0, 0, 0, 0.3);
+    }
+    .color-0 { background: linear-gradient(145deg, #38bdf8, #0284c7); }
+    .color-1 { background: linear-gradient(145deg, #f472b6, #db2777); }
+    .color-2 { background: linear-gradient(145deg, #a78bfa, #7c3aed); }
+    .color-3 { background: linear-gradient(145deg, #4ade80, #16a34a); }
+    .color-4 { background: linear-gradient(145deg, #fbbf24, #d97706); }
+    .color-5 { background: linear-gradient(145deg, #fb7185, #e11d48); }
+
+    /* 하단 블록 대기소 (3개 슬롯) */
+    .tray-area {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 16px;
+      padding: 10px;
+      min-height: 106px;
+    }
+
+    .tray-slot {
+      background: var(--bg-card);
+      border: 2px solid transparent;
+      border-radius: 12px;
+      min-height: 84px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      cursor: pointer;
+      touch-action: none;
+      transition: transform 0.14s, border-color 0.15s, background 0.15s, opacity 0.15s;
+      padding: 6px;
+    }
+
+    .tray-slot:hover:not(.empty):not(.unplaceable) {
+      transform: translateY(-2px);
+      border-color: rgba(56, 189, 248, 0.5);
+    }
+
+    .tray-slot.selected {
+      border-color: #fde047;
+      background: #334155;
+      transform: translateY(-3px);
+      box-shadow: 0 6px 16px rgba(250, 204, 21, 0.25);
+    }
+
+    .tray-slot.unplaceable {
+      opacity: 0.35;
+    }
+
+    .tray-slot.used {
+      opacity: 0.15;
+      pointer-events: none;
+    }
+
+    .mini-grid {
+      display: grid;
+      gap: 2px;
+      pointer-events: none;
+    }
+
+    .mini-cell {
+      width: 14px;
+      height: 14px;
+      border-radius: 3px;
+    }
+
+    .mini-cell.empty-mini {
+      background: transparent;
+    }
+
+    /* 드래그 중 따라다니는 플로팅 블록 */
+    .drag-ghost {
+      position: fixed;
+      z-index: 1000;
+      pointer-events: none;
+      transform: translate(-50%, -65%) scale(1.12);
+      opacity: 0.92;
+      filter: drop-shadow(0 12px 20px rgba(0, 0, 0, 0.55));
+      display: none;
+    }
+
+    .drag-ghost .mini-cell {
+      width: clamp(22px, 6vw, 34px);
+      height: clamp(22px, 6vw, 34px);
+      border-radius: 6px;
+    }
+
+    /* 시작 화면 & 게임 오버 화면 스타일 */
+    .center-card {
+      text-align: center;
+      padding: 10px 4px;
+    }
+
+    .hero-badge {
+      display: inline-block;
+      background: rgba(56, 189, 248, 0.15);
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+
+    .hero-title {
+      font-size: clamp(1.7rem, 6vw, 2.2rem);
+      font-weight: 900;
+      margin-bottom: 8px;
+      background: linear-gradient(90deg, #38bdf8, #a855f7, #fbbf24);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .hero-desc {
+      color: var(--text-sub);
+      font-size: 0.92rem;
+      line-height: 1.55;
+      margin-bottom: 16px;
+    }
+
+    .rule-list {
+      text-align: left;
+      background: var(--bg-dark);
+      border-radius: 14px;
+      padding: 12px 14px;
+      margin-bottom: 16px;
+      font-size: 0.85rem;
+      line-height: 1.6;
+      color: #cbd5e1;
+    }
+
+    .rule-list li {
+      margin-left: 16px;
+      margin-bottom: 4px;
+    }
+
+    .btn-primary {
+      width: 100%;
+      background: linear-gradient(135deg, #38bdf8, #8b5cf6);
+      color: #ffffff;
+      border: none;
+      border-radius: 14px;
+      padding: 14px 18px;
+      font-size: 1.05rem;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 8px 20px rgba(99, 102, 241, 0.35);
+      transition: transform 0.12s, filter 0.15s;
+    }
+    .btn-primary:hover {
+      filter: brightness(1.08);
+    }
+    .btn-primary:active {
+      transform: scale(0.98);
+    }
+    .btn-primary:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-secondary {
+      width: 100%;
+      margin-top: 10px;
+      background: var(--bg-card);
+      color: var(--text-main);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 14px;
+      padding: 12px 16px;
+      font-size: 0.95rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* TOP 3 랭킹 박스 */
+    .ranking-box {
+      background: var(--bg-dark);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 16px;
+      padding: 14px;
+      margin-top: 14px;
+      text-align: left;
+    }
+
+    .ranking-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
+    .ranking-title {
+      font-size: 0.95rem;
+      font-weight: 800;
+      color: var(--gold);
+    }
+
+    .ranking-room-tag {
+      font-size: 0.7rem;
+      color: var(--text-sub);
+      background: rgba(255, 255, 255, 0.05);
+      padding: 2px 7px;
+      border-radius: 6px;
+    }
+
+    .rank-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .rank-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--bg-card);
+      padding: 9px 12px;
+      border-radius: 10px;
+      font-size: 0.9rem;
+    }
+
+    .rank-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      min-width: 0;
+    }
+
+    .rank-nick {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 150px;
+    }
+
+    .rank-score {
+      font-weight: 900;
+      color: #38bdf8;
+      flex-shrink: 0;
+    }
+
+    /* 닉네임 입력 폼 */
+    .save-form {
+      display: flex;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .nick-input {
+      flex: 1;
+      background: var(--bg-dark);
+      border: 1.5px solid rgba(148, 163, 184, 0.35);
+      border-radius: 12px;
+      padding: 11px 12px;
+      color: var(--text-main);
+      font-size: 0.95rem;
+      outline: none;
+    }
+
+    .nick-input:focus {
+      border-color: var(--accent);
+    }
+
+    .btn-save {
+      background: var(--success);
+      color: #052e16;
+      border: none;
+      border-radius: 12px;
+      padding: 0 16px;
+      font-weight: 800;
+      font-size: 0.9rem;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-save:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .status-msg {
+      margin-top: 8px;
+      font-size: 0.82rem;
+      min-height: 18px;
+      color: #7dd3fc;
+    }
+    .status-msg.error {
+      color: #fca5a5;
+    }
+
+    /* 스마트폰 가로 모드 대응 */
+    @media (max-height: 620px) and (orientation: landscape) {
+      body {
+        padding: 6px;
+      }
+      .app-container {
+        max-width: 760px;
+        padding: 10px 14px;
+      }
+      .play-layout {
+        display: grid;
+        grid-template-columns: 1fr 220px;
+        gap: 12px;
+        align-items: center;
+      }
+      .board-wrapper {
+        max-width: 310px;
+        margin-bottom: 0;
+      }
+      .tray-area {
+        grid-template-columns: 1fr;
+        min-height: auto;
+        gap: 8px;
+      }
+      .tray-slot {
+        min-height: 64px;
+      }
+      .controls-guide {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-container" id="appContainer">
+    <!-- ==================== 1. 시작 화면 ==================== -->
+    <section id="startScreen" class="screen active">
+      <div class="center-card">
+        <div class="hero-badge">코우미의 퍼즐 스튜디오</div>
+        <h1 class="hero-title">블록블라스트</h1>
+        <p class="hero-desc">
+          가로·세로 줄을 가득 채워 블록을 터뜨리고<br />
+          친구들과 실시간 TOP 3 랭킹에 도전해 봐!
+        </p>
+
+        <ul class="rule-list">
+          <li><strong>블록 놓기:</strong> 아래 3개 블록 중 하나를 선택하거나 끌어서 8×8 보드에 놓아요.</li>
+          <li><strong>줄 클리어:</strong> 가로 또는 세로 한 줄(8칸)이 꽉 차면 블록이 터지며 점수를 얻어요!</li>
+          <li><strong>콤보 보너스:</strong> 연속으로 줄을 터뜨리면 콤보 배수가 올라가며 큰 점수를 받아요.</li>
+          <li><strong>게임 오버:</strong> 남은 블록 중 어느 것도 보드에 놓을 수 없으면 끝!</li>
+        </ul>
+
+        <button type="button" class="btn-primary" id="startBtn">게임 시작하기</button>
+
+        <div class="ranking-box">
+          <div class="ranking-header">
+            <span class="ranking-title">실시간 TOP 3 랭킹</span>
+            <span class="ranking-room-tag" id="startRoomBadge"></span>
+          </div>
+          <ul class="rank-list" id="startRankList">
+            <li class="rank-item"><span>랭킹 불러오는 중...</span></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 2. 플레이 화면 ==================== -->
+    <section id="playScreen" class="screen">
+      <div class="hud-top">
+        <div class="brand-title">블록블라스트</div>
+        <div style="display:flex; gap:6px;">
+          <button type="button" class="btn-mini" id="restartMidBtn">다시시작</button>
+          <button type="button" class="btn-mini" id="toTitleBtn">시작화면</button>
+        </div>
+      </div>
+
+      <div class="stats-bar">
+        <div class="stat-box">
+          <div class="stat-label">현재 점수</div>
+          <div class="stat-value score-highlight" id="scoreDisplay">0</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">콤보 / 단계</div>
+          <div class="stat-value combo-active" id="comboDisplay">0x · Lv.1</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">1등 기록</div>
+          <div class="stat-value" id="topScoreDisplay">0</div>
+        </div>
+      </div>
+
+      <div class="controls-guide">
+        <strong>조작법:</strong> 블록을 <strong>드래그</strong>하거나 <strong>탭/클릭 후 칸 선택</strong> · 키보드 <code>1/2/3</code> 블록 선택, <code>방향키/WASD</code> 이동, <code>Enter/Space</code> 배치
+      </div>
+
+      <div class="play-layout">
+        <div class="board-wrapper" id="boardWrapper">
+          <div class="board-grid" id="boardGrid"></div>
+        </div>
+
+        <div class="tray-area" id="trayArea">
+          <!-- 블록 슬롯 3개가 JS로 렌더링됩니다 -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. 게임 오버 화면 ==================== -->
+    <section id="gameOverScreen" class="screen">
+      <div class="center-card">
+        <div class="hero-badge" style="background: rgba(239, 68, 68, 0.16); color: #fca5a5; border-color: rgba(239, 68, 68, 0.35);">
+          GAME OVER
+        </div>
+        <h2 class="hero-title">더 이상 놓을 블록이 없어요!</h2>
+        <p class="hero-desc" id="finalSummaryText">최종 점수 0점 · 최고 콤보 0콤보</p>
+
+        <form class="save-form" id="saveRankForm">
+          <input
+            type="text"
+            class="nick-input"
+            id="nicknameInput"
+            placeholder="닉네임 (한/영/숫자 2~6자)"
+            minlength="2"
+            maxlength="6"
+            autocomplete="off"
+            required
+          />
+          <button type="submit" class="btn-save" id="saveRankBtn">기록 등록하기</button>
+        </form>
+        <div class="status-msg" id="rankStatusMsg"></div>
+
+        <div class="ranking-box">
+          <div class="ranking-header">
+            <span class="ranking-title">실시간 TOP 3 랭킹</span>
+            <span class="ranking-room-tag" id="endRoomBadge"></span>
+          </div>
+          <ul class="rank-list" id="endRankList">
+            <li class="rank-item"><span>랭킹 불러오는 중...</span></li>
+          </ul>
+        </div>
+
+        <button type="button" class="btn-primary" id="playAgainBtn" style="margin-top: 14px;">한 판 더 하기</button>
+        <button type="button" class="btn-secondary" id="goHomeBtn">시작 화면으로</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- 드래그 시 손가락/마우스를 따라다니는 블록 미리보기 -->
+  <div class="drag-ghost" id="dragGhost"></div>
+
+  <script>
+    // =========================================================================
+    // [중요] Firebase 실시간 TOP 3 랭킹 설정 (고정 랭킹 방 ID)
+    // 실행할 때마다 바뀌지 않도록 문자열 상수로 고정했습니다.
+    // =========================================================================
+    const FIREBASE_DB_URL = "https://top3-278a0-default-rtdb.firebaseio.com";
+    const GAME_ROOM_ID = "koumi_block_blast_k9m4x2";
+
+    function getRankingEndpoint() {
+      return `${FIREBASE_DB_URL}/${GAME_ROOM_ID}/top3.json`;
+    }
+
+    // =========================================================================
+    // 블록 모양 정의 (2차원 배열: 1은 블록 칸, 0은 빈 칸)
+    // =========================================================================
+    const BLOCK_SHAPES = [
+      { name: "1x1", matrix: [[1]] },
+      { name: "1x2", matrix: [[1, 1]] },
+      { name: "2x1", matrix: [[1], [1]] },
+      { name: "1x3", matrix: [[1, 1, 1]] },
+      { name: "3x1", matrix: [[1], [1], [1]] },
+      { name: "1x4", matrix: [[1, 1, 1, 1]] },
+      { name: "4x1", matrix: [[1], [1], [1], [1]] },
+      { name: "2x2", matrix: [[1, 1], [1, 1]] },
+      { name: "3x3", matrix: [[1, 1, 1], [1, 1, 1], [1, 1, 1]] },
+      { name: "L_small", matrix: [[1, 0], [1, 1]] },
+      { name: "J_small", matrix: [[0, 1], [1, 1]] },
+      { name: "L_big", matrix: [[1, 0, 0], [1, 0, 0], [1, 1, 1]] },
+      { name: "T_shape", matrix: [[1, 1, 1], [0, 1, 0]] },
+      { name: "Z_shape", matrix: [[1, 1, 0], [0, 1, 1]] },
+      { name: "S_shape", matrix: [[0, 1, 1], [1, 1, 0]] }
+    ];
+
+    const BOARD_SIZE = 8;
+    const COLOR_COUNT = 6;
+
+    // =========================================================================
+    // 게임 상태 변수
+    // =========================================================================
+    const state = {
+      screen: "start", // 'start' | 'play' | 'gameover'
+      board: [], // 8x8 배열: null이면 빈 칸, 숫자(0~5)면 색상 인덱스
+      tray: [null, null, null], // 대기소 블록 3개
+      selectedSlot: null, // 현재 선택된 슬롯 인덱스 (0, 1, 2)
+      cursor: { r: 3, c: 3 }, // 키보드 조작 커서 위치
+      hoverTarget: null, // 마우스/터치 미리보기 기준 좌표 { r, c }
+      score: 0,
+      combo: 0,
+      maxCombo: 0,
+      level: 1,
+      top3: [],
+      isSavingRank: false,
+      rankSavedThisGame: false
+    };
+
+    // 드래그 상태
+    const dragState = {
+      active: false,
+      slotIndex: null,
+      pointerId: null
+    };
+
+    // =========================================================================
+    // DOM 요소 참조
+    // =========================================================================
+    const el = {
+      appContainer: document.getElementById("appContainer"),
+      startScreen: document.getElementById("startScreen"),
+      playScreen: document.getElementById("playScreen"),
+      gameOverScreen: document.getElementById("gameOverScreen"),
+      startBtn: document.getElementById("startBtn"),
+      restartMidBtn: document.getElementById("restartMidBtn"),
+      toTitleBtn: document.getElementById("toTitleBtn"),
+      playAgainBtn: document.getElementById("playAgainBtn"),
+      goHomeBtn: document.getElementById("goHomeBtn"),
+      scoreDisplay: document.getElementById("scoreDisplay"),
+      comboDisplay: document.getElementById("comboDisplay"),
+      topScoreDisplay: document.getElementById("topScoreDisplay"),
+      boardWrapper: document.getElementById("boardWrapper"),
+      boardGrid: document.getElementById("boardGrid"),
+      trayArea: document.getElementById("trayArea"),
+      dragGhost: document.getElementById("dragGhost"),
+      finalSummaryText: document.getElementById("finalSummaryText"),
+      saveRankForm: document.getElementById("saveRankForm"),
+      nicknameInput: document.getElementById("nicknameInput"),
+      saveRankBtn: document.getElementById("saveRankBtn"),
+      rankStatusMsg: document.getElementById("rankStatusMsg"),
+      startRankList: document.getElementById("startRankList"),
+      endRankList: document.getElementById("endRankList"),
+      startRoomBadge: document.getElementById("startRoomBadge"),
+      endRoomBadge: document.getElementById("endRoomBadge")
+    };
+
+    // =========================================================================
+    // 화면 전환 및 시각 효과 헬퍼
+    // =========================================================================
+    function switchScreen(nextScreen) {
+      state.screen = nextScreen;
+      el.startScreen.classList.toggle("active", nextScreen === "start");
+      el.playScreen.classList.toggle("active", nextScreen === "play");
+      el.gameOverScreen.classList.toggle("active", nextScreen === "gameover");
+    }
+
+    function triggerShake() {
+      el.appContainer.classList.remove("shake");
+      void el.appContainer.offsetWidth; // 리플로우 유도
+      el.appContainer.classList.add("shake");
+    }
+
+    function spawnScorePopup(text, clientX, clientY) {
+      const popup = document.createElement("div");
+      popup.className = "score-popup";
+      popup.textContent = text;
+      const x = clientX || window.innerWidth / 2;
+      const y = clientY || window.innerHeight * 0.4;
+      popup.style.left = `${x}px`;
+      popup.style.top = `${y}px`;
+      document.body.appendChild(popup);
+      setTimeout(() => popup.remove(), 760);
+    }
+
+    // =========================================================================
+    // 보드 및 블록 로직
+    // =========================================================================
+    function createEmptyBoard() {
+      return Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(null));
+    }
+
+    function generateRandomBlock() {
+      const template = BLOCK_SHAPES[Math.floor(Math.random() * BLOCK_SHAPES.length)];
+      const color = Math.floor(Math.random() * COLOR_COUNT);
+      return {
+        name: template.name,
+        matrix: template.matrix.map((row) => [...row]),
+        color
+      };
+    }
+
+    function refillTrayIfNeeded() {
+      const allUsed = state.tray.every((item) => item === null);
+      if (allUsed) {
+        state.tray = [generateRandomBlock(), generateRandomBlock(), generateRandomBlock()];
+        // 남아있는 첫 블록 자동 선택(키보드/탭 편의성)
+        const firstIdx = state.tray.findIndex((b) => b !== null);
+        state.selectedSlot = firstIdx >= 0 ? firstIdx : null;
+      }
+    }
+
+    // shape의 (0,0) 좌표를 기준점으로 board[baseR][baseC]에 놓을 수 있는지 검사
+    function canPlaceBlock(board, block, baseR, baseC) {
+      if (!block) return false;
+      const rows = block.matrix.length;
+      const cols = block.matrix[0].length;
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          if (block.matrix[r][c] === 1) {
+            const targetR = baseR + r;
+            const targetC = baseC + c;
+            if (
+              targetR < 0 ||
+              targetR >= BOARD_SIZE ||
+              targetC < 0 ||
+              targetC >= BOARD_SIZE
+            ) {
+              return false;
+            }
+            if (board[targetR][targetC] !== null) {
+              return false;
+            }
+          }
+        }
+      }
+      return true;
+    }
+
+    // 현재 대기소 블록 중 보드에 놓을 수 있는 블록이 하나라도 있는지 확인
+    function hasAnyValidMove(board, tray) {
+      for (let i = 0; i < tray.length; i++) {
+        const block = tray[i];
+        if (!block) continue;
+        for (let r = 0; r < BOARD_SIZE; r++) {
+          for (let c = 0; c < BOARD_SIZE; c++) {
+            if (canPlaceBlock(board, block, r, c)) {
+              return true;
+            }
+          }
+        }
+      }
+      return false;
+    }
+
+    // 놓았을 때 완성될 가로줄/세로줄 인덱스 계산
+    function findCompletedLines(board) {
+      const fullRows = [];
+      const fullCols = [];
+
+      for (let r = 0; r < BOARD_SIZE; r++) {
+        if (board[r].every((cell) => cell !== null)) {
+          fullRows.push(r);
+        }
+      }
+
+      for (let c = 0; c < BOARD_SIZE; c++) {
+        let colFull = true;
+        for (let r = 0; r < BOARD_SIZE; r++) {
+          if (board[r][c] === null) {
+            colFull = false;
+            break;
+          }
+        }
+        if (colFull) {
+          fullCols.push(c);
+        }
+      }
+
+      return { fullRows, fullCols };
+    }
+
+    // 블록 배치 실행
+    function placeBlockAt(slotIndex, baseR, baseC, pointerPos = null) {
+      const block = state.tray[slotIndex];
+      if (!block) return false;
+      if (!canPlaceBlock(state.board, block, baseR, baseC)) return false;
+
+      let placedCells = 0;
+      for (let r = 0; r < block.matrix.length; r++) {
+        for (let c = 0; c < block.matrix[0].length; c++) {
+          if (block.matrix[r][c] === 1) {
+            state.board[baseR + r][baseC + c] = block.color;
+            placedCells++;
+          }
+        }
+      }
+
+      // 슬롯 비우기
+      state.tray[slotIndex] = null;
+      state.hoverTarget = null;
+      state.cursor = { r: baseR, c: baseC };
+
+      // 완성된 줄 확인
+      const { fullRows, fullCols } = findCompletedLines(state.board);
+      const clearedLineCount = fullRows.length + fullCols.length;
+
+      let gainedScore = placedCells * 10;
+
+      if (clearedLineCount > 0) {
+        state.combo += 1;
+        if (state.combo > state.maxCombo) state.maxCombo = state.combo;
+
+        // 줄 클리어 기본 점수 + 다중 줄 보너스 + 콤보 배수
+        const lineBonus = clearedLineCount * 100 * clearedLineCount;
+        const comboBonus = (state.combo - 1) * 50;
+        gainedScore += lineBonus + comboBonus;
+
+        triggerShake();
+        const label =
+          state.combo > 1
+            ? `+${gainedScore} (${state.combo} 콤보!)`
+            : `+${gainedScore} LINE CLEAR!`;
+        const rect = el.boardWrapper.getBoundingClientRect();
+        spawnScorePopup(
+          label,
+          pointerPos ? pointerPos.x : rect.left + rect.width / 2,
+          pointerPos ? pointerPos.y : rect.top + rect.height / 2
+        );
+
+        // 지워질 칸 애니메이션 후 비우기
+        const toClearSet = new Set();
+        fullRows.forEach((r) => {
+          for (let c = 0; c < BOARD_SIZE; c++) toClearSet.add(`${r},${c}`);
+        });
+        fullCols.forEach((c) => {
+          for (let r = 0; r < BOARD_SIZE; r++) toClearSet.add(`${r},${c}`);
+        });
+
+        toClearSet.forEach((key) => {
+          const [rr, cc] = key.split(",").map(Number);
+          const cellDom = getBoardCellElement(rr, cc);
+          if (cellDom) cellDom.classList.add("cell-blasting");
+        });
+
+        state.score += gainedScore;
+        state.level = Math.floor(state.score / 500) + 1;
+        updateHud();
+
+        setTimeout(() => {
+          toClearSet.forEach((key) => {
+            const [rr, cc] = key.split(",").map(Number);
+            state.board[rr][cc] = null;
+          });
+          refillTrayIfNeeded();
+          selectNextAvailableSlot(slotIndex);
+          renderAll();
+          checkGameOver();
+        }, 260);
+      } else {
+        state.combo = 0;
+        state.score += gainedScore;
+        state.level = Math.floor(state.score / 500) + 1;
+
+        const rect = el.boardWrapper.getBoundingClientRect();
+        spawnScorePopup(
+          `+${gainedScore}`,
+          pointerPos ? pointerPos.x : rect.left + rect.width / 2,
+          pointerPos ? pointerPos.y : rect.top + rect.height / 2
+        );
+
+        refillTrayIfNeeded();
+        selectNextAvailableSlot(slotIndex);
+        updateHud();
+        renderAll();
+        checkGameOver();
+      }
+
+      return true;
+    }
+
+    function selectNextAvailableSlot(preferredIndex = 0) {
+      if (state.tray[preferredIndex]) {
+        state.selectedSlot = preferredIndex;
+        return;
+      }
+      const idx = state.tray.findIndex((b) => b !== null);
+      state.selectedSlot = idx >= 0 ? idx : null;
+    }
+
+    function checkGameOver() {
+      if (state.screen !== "play") return;
+      const anyLeft = state.tray.some((b) => b !== null);
+      if (anyLeft && !hasAnyValidMove(state.board, state.tray)) {
+        triggerShake();
+        handleGameOver();
+      }
+    }
+
+    function handleGameOver() {
+      state.rankSavedThisGame = false;
+      state.isSavingRank = false;
+      el.saveRankBtn.disabled = false;
+      el.nicknameInput.disabled = false;
+      el.nicknameInput.value = "";
+      el.rankStatusMsg.textContent = "";
+      el.rankStatusMsg.classList.remove("error");
+
+      el.finalSummaryText.textContent = `최종 점수 ${state.score.toLocaleString()}점 · 최고 콤보 ${state.maxCombo}회 · Lv.${state.level}`;
+      switchScreen("gameover");
+      fetchTop3Ranking();
+    }
+
+    function startNewGame() {
+      state.board = createEmptyBoard();
+      state.tray = [generateRandomBlock(), generateRandomBlock(), generateRandomBlock()];
+      state.selectedSlot = 0;
+      state.cursor = { r: 3, c: 3 };
+      state.hoverTarget = null;
+      state.score = 0;
+      state.combo = 0;
+      state.maxCombo = 0;
+      state.level = 1;
+
+      updateHud();
+      switchScreen("play");
+      renderAll();
+      fetchTop3Ranking();
+    }
+
+    // =========================================================================
+    // 화면 렌더링 (보드 + 대기소 + 미리보기)
+    // =========================================================================
+    function getBoardCellElement(r, c) {
+      return el.boardGrid.querySelector(`.cell[data-r="${r}"][data-c="${c}"]`);
+    }
+
+    function updateHud() {
+      el.scoreDisplay.textContent = state.score.toLocaleString();
+      el.comboDisplay.textContent = `${state.combo}x · Lv.${state.level}`;
+      const best = state.top3.length > 0 ? state.top3[0].score : 0;
+      el.topScoreDisplay.textContent = Math.max(best, state.score).toLocaleString();
+    }
+
+    function renderBoard() {
+      el.boardGrid.innerHTML = "";
+
+      const activeSlot = dragState.active ? dragState.slotIndex : state.selectedSlot;
+      const activeBlock = activeSlot !== null ? state.tray[activeSlot] : null;
+      const previewAnchor = dragState.active ? state.hoverTarget : state.hoverTarget;
+
+      // 미리보기 셀 계산
+      const previewCells = new Map(); // "r,c" -> boolean (valid)
+      if (activeBlock && previewAnchor) {
+        const valid = canPlaceBlock(state.board, activeBlock, previewAnchor.r, previewAnchor.c);
+        for (let r = 0; r < activeBlock.matrix.length; r++) {
+          for (let c = 0; c < activeBlock.matrix[0].length; c++) {
+            if (activeBlock.matrix[r][c] === 1) {
+              const tr = previewAnchor.r + r;
+              const tc = previewAnchor.c + c;
+              if (tr >= 0 && tr < BOARD_SIZE && tc >= 0 && tc < BOARD_SIZE) {
+                previewCells.set(`${tr},${tc}`, valid);
+              }
+            }
+          }
+        }
+      }
+
+      // 미리보기 배치 시 완성될 줄 하이라이트 계산
+      const readyLineCells = new Set();
+      if (activeBlock && previewAnchor && canPlaceBlock(state.board, activeBlock, previewAnchor.r, previewAnchor.c)) {
+        const tempBoard = state.board.map((row) => [...row]);
+        for (let r = 0; r < activeBlock.matrix.length; r++) {
+          for (let c = 0; c < activeBlock.matrix[0].length; c++) {
+            if (activeBlock.matrix[r][c] === 1) {
+              tempBoard[previewAnchor.r + r][previewAnchor.c + c] = activeBlock.color;
+            }
+          }
+        }
+        const { fullRows, fullCols } = findCompletedLines(tempBoard);
+        fullRows.forEach((r) => {
+          for (let c = 0; c < BOARD_SIZE; c++) readyLineCells.add(`${r},${c}`);
+        });
+        fullCols.forEach((c) => {
+          for (let r = 0; r < BOARD_SIZE; r++) readyLineCells.add(`${r},${c}`);
+        });
+      }
+
+      for (let r = 0; r < BOARD_SIZE; r++) {
+        for (let c = 0; c < BOARD_SIZE; c++) {
+          const cell = document.createElement("div");
+          cell.className = "cell";
+          cell.dataset.r = r;
+          cell.dataset.c = c;
+
+          const val = state.board[r][c];
+          if (val !== null) {
+            cell.classList.add("block-filled", `color-${val}`);
+          }
+
+          if (state.cursor.r === r && state.cursor.c === c) {
+            cell.classList.add("cursor");
+          }
+
+          const key = `${r},${c}`;
+          if (previewCells.has(key)) {
+            cell.classList.add(previewCells.get(key) ? "preview-valid" : "preview-invalid");
+          }
+
+          if (readyLineCells.has(key)) {
+            cell.classList.add("line-ready");
+          }
+
+          // 마우스 hover 및 클릭 배치 지원
+          cell.addEventListener("mouseenter", () => {
+            if (dragState.active) return;
+            state.cursor = { r, c };
+            state.hoverTarget = { r, c };
+            renderBoard();
+          });
+
+          cell.addEventListener("click", (e) => {
+            if (dragState.active) return;
+            state.cursor = { r, c };
+            if (state.selectedSlot !== null) {
+              placeBlockAt(state.selectedSlot, r, c, { x: e.clientX, y: e.clientY });
+            } else {
+              renderBoard();
+            }
+          });
+
+          el.boardGrid.appendChild(cell);
+        }
+      }
+    }
+
+    function renderTray() {
+      el.trayArea.innerHTML = "";
+
+      state.tray.forEach((block, idx) => {
+        const slot = document.createElement("div");
+        slot.className = "tray-slot";
+        slot.dataset.slot = idx;
+
+        if (!block) {
+          slot.classList.add("used");
+          slot.innerHTML = '<span style="color:#475569; font-size:0.75rem;">사용됨</span>';
+          el.trayArea.appendChild(slot);
+          return;
+        }
+
+        // 현재 보드에 놓을 수 있는 위치가 있는지 체크
+        let canFitAnywhere = false;
+        for (let r = 0; r < BOARD_SIZE && !canFitAnywhere; r++) {
+          for (let c = 0; c < BOARD_SIZE && !canFitAnywhere; c++) {
+            if (canPlaceBlock(state.board, block, r, c)) {
+              canFitAnywhere = true;
+            }
+          }
+        }
+        if (!canFitAnywhere) {
+          slot.classList.add("unplaceable");
+        }
+
+        if (state.selectedSlot === idx) {
+          slot.classList.add("selected");
+        }
+
+        slot.appendChild(buildMiniBlockElement(block, "mini-cell"));
+
+        // 클릭/탭으로 선택
+        slot.addEventListener("click", () => {
+          if (dragState.active) return;
+          state.selectedSlot = idx;
+          state.hoverTarget = { r: state.cursor.r, c: state.cursor.c };
+          renderAll();
+        });
+
+        // 포인터 드래그 시작 (마우스 + 터치 통합)
+        slot.addEventListener("pointerdown", (e) => {
+          if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
+          e.preventDefault();
+          state.selectedSlot = idx;
+          dragState.active = true;
+          dragState.slotIndex = idx;
+          dragState.pointerId = e.pointerId;
+
+          el.dragGhost.innerHTML = "";
+          el.dragGhost.appendChild(buildMiniBlockElement(block, "mini-cell"));
+          el.dragGhost.style.display = "block";
+          el.dragGhost.style.left = `${e.clientX}px`;
+          el.dragGhost.style.top = `${e.clientY}px`;
+
+          updateHoverFromPointer(e.clientX, e.clientY);
+          renderAll();
+        });
+
+        el.trayArea.appendChild(slot);
+      });
+    }
+
+    function buildMiniBlockElement(block, cellClassName) {
+      const rows = block.matrix.length;
+      const cols = block.matrix[0].length;
+      const grid = document.createElement("div");
+      grid.className = "mini-grid";
+      grid.style.gridTemplateColumns = `repeat(${cols}, auto)`;
+      grid.style.gridTemplateRows = `repeat(${rows}, auto)`;
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const d = document.createElement("div");
+          d.className = cellClassName;
+          if (block.matrix[r][c] === 1) {
+            d.classList.add("block-filled", `color-${block.color}`);
+          } else {
+            d.classList.add("empty-mini");
+          }
+          grid.appendChild(d);
+        }
+      }
+      return grid;
+    }
+
+    function updateHoverFromPointer(clientX, clientY) {
+      // 손가락 위쪽(약 36px 오프셋)을 기준으로 보드 칸을 계산해 가림 방지
+      const adjustedY = clientY - 36;
+      const rect = el.boardGrid.getBoundingClientRect();
+      if (
+        clientX >= rect.left &&
+        clientX <= rect.right &&
+        adjustedY >= rect.top &&
+        adjustedY <= rect.bottom
+      ) {
+        const col = Math.floor(((clientX - rect.left) / rect.width) * BOARD_SIZE);
+        const row = Math.floor(((adjustedY - rect.top) / rect.height) * BOARD_SIZE);
+        const clampedR = Math.max(0, Math.min(BOARD_SIZE - 1, row));
+        const clampedC = Math.max(0, Math.min(BOARD_SIZE - 1, col));
+
+        const block = state.tray[dragState.slotIndex !== null ? dragState.slotIndex : state.selectedSlot];
+        if (block) {
+          // 블록 중앙 근처에 놓기 편하도록 절반 크기만큼 보정
+          const offsetR = Math.floor(block.matrix.length / 2);
+          const offsetC = Math.floor(block.matrix[0].length / 2);
+          const targetR = Math.max(0, Math.min(BOARD_SIZE - block.matrix.length, clampedR - offsetR));
+          const targetC = Math.max(0, Math.min(BOARD_SIZE - block.matrix[0].length, clampedC - offsetC));
+          state.hoverTarget = { r: targetR, c: targetC };
+          state.cursor = { r: targetR, c: targetC };
+        } else {
+          state.hoverTarget = { r: clampedR, c: clampedC };
+        }
+      } else {
+        state.hoverTarget = null;
+      }
+    }
+
+    // 전역 포인터 이동 & 드롭
+    window.addEventListener("pointermove", (e) => {
+      if (!dragState.active) return;
+      el.dragGhost.style.left = `${e.clientX}px`;
+      el.dragGhost.style.top = `${e.clientY}px`;
+      updateHoverFromPointer(e.clientX, e.clientY);
+      renderBoard();
+    });
+
+    window.addEventListener("pointerup", (e) => {
+      if (!dragState.active) return;
+      updateHoverFromPointer(e.clientX, e.clientY);
+      const slotIdx = dragState.slotIndex;
+      const target = state.hoverTarget;
+
+      dragState.active = false;
+      dragState.slotIndex = null;
+      dragState.pointerId = null;
+      el.dragGhost.style.display = "none";
+
+      if (slotIdx !== null && target) {
+        placeBlockAt(slotIdx, target.r, target.c, { x: e.clientX, y: e.clientY });
+      } else {
+        state.hoverTarget = null;
+        renderAll();
+      }
+    });
+
+    function renderAll() {
+      renderBoard();
+      renderTray();
+    }
+
+    // =========================================================================
+    // 키보드 조작 지원 (1/2/3 슬롯 선택, 방향키/WASD 이동, Enter/Space 배치)
+    // =========================================================================
+    window.addEventListener("keydown", (e) => {
+      if (state.screen !== "play") return;
+      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) {
+        e.preventDefault();
+      }
+
+      if (e.key === "1") {
+        if (state.tray[0]) state.selectedSlot = 0;
+        state.hoverTarget = { r: state.cursor.r, c: state.cursor.c };
+        renderAll();
+        return;
+      }
+      if (e.key === "2") {
+        if (state.tray[1]) state.selectedSlot = 1;
+        state.hoverTarget = { r: state.cursor.r, c: state.cursor.c };
+        renderAll();
+        return;
+      }
+      if (e.key === "3") {
+        if (state.tray[2]) state.selectedSlot = 2;
+        state.hoverTarget = { r: state.cursor.r, c: state.cursor.c };
+        renderAll();
+        return;
+      }
+
+      let moved = false;
+      if (e.key === "ArrowUp" || e.key.toLowerCase() === "w") {
+        state.cursor.r = Math.max(0, state.cursor.r - 1);
+        moved = true;
+      } else if (e.key === "ArrowDown" || e.key.toLowerCase() === "s") {
+        state.cursor.r = Math.min(BOARD_SIZE - 1, state.cursor.r + 1);
+        moved = true;
+      } else if (e.key === "ArrowLeft" || e.key.toLowerCase() === "a") {
+        state.cursor.c = Math.max(0, state.cursor.c - 1);
+        moved = true;
+      } else if (e.key === "ArrowRight" || e.key.toLowerCase() === "d") {
+        state.cursor.c = Math.min(BOARD_SIZE - 1, state.cursor.c + 1);
+        moved = true;
+      }
+
+      if (moved) {
+        if (state.selectedSlot === null) {
+          selectNextAvailableSlot(0);
+        }
+        state.hoverTarget = { r: state.cursor.r, c: state.cursor.c };
+        renderBoard();
+        return;
+      }
+
+      if (e.key === "Enter" || e.key === " ") {
+        if (state.selectedSlot !== null) {
+          placeBlockAt(state.selectedSlot, state.cursor.r, state.cursor.c);
+        }
+      }
+    });
+
+    // =========================================================================
+    // Firebase Realtime Database REST API (실시간 TOP 3 랭킹)
+    // =========================================================================
+    function sanitizeNickname(raw) {
+      return String(raw || "").trim().replace(/[<>]/g, "");
+    }
+
+    function isValidNickname(nick) {
+      // 한글, 영어, 숫자 2~6자 허용
+      return /^[가-힣a-zA-Z0-9]{2,6}$/.test(nick);
+    }
+
+    function normalizeTop3List(rawData) {
+      if (!rawData) return [];
+      let arr = [];
+      if (Array.isArray(rawData)) {
+        arr = rawData.filter(Boolean);
+      } else if (typeof rawData === "object") {
+        arr = Object.values(rawData).filter(Boolean);
+      }
+
+      return arr
+        .map((item) => ({
+          nickname: sanitizeNickname(item.nickname).slice(0, 6) || "플레이어",
+          score: Number(item.score) || 0,
+          createdAt: Number(item.createdAt) || 0
+        }))
+        .sort((a, b) => {
+          if (b.score !== a.score) return b.score - a.score;
+          return a.createdAt - b.createdAt;
+        })
+        .slice(0, 3);
+    }
+
+    function renderRankingList(targetUl, list) {
+      targetUl.innerHTML = "";
+      const medals = ["🥇", "🥈", "🥉"];
+
+      if (!list || list.length === 0) {
+        const li = document.createElement("li");
+        li.className = "rank-item";
+        const span = document.createElement("span");
+        span.textContent = "아직 등록된 기록이 없어요. 첫 1등이 되어 보세요!";
+        li.appendChild(span);
+        targetUl.appendChild(li);
+        return;
+      }
+
+      list.slice(0, 3).forEach((entry, index) => {
+        const li = document.createElement("li");
+        li.className = "rank-item";
+
+        const left = document.createElement("div");
+        left.className = "rank-left";
+
+        const medalSpan = document.createElement("span");
+        medalSpan.textContent = medals[index] || `${index + 1}등`;
+
+        // textContent를 사용하여 닉네임 내 HTML 태그 실행 방지(XSS 차단)
+        const nickSpan = document.createElement("span");
+        nickSpan.className = "rank-nick";
+        nickSpan.textContent = entry.nickname;
+
+        left.appendChild(medalSpan);
+        left.appendChild(nickSpan);
+
+        const scoreSpan = document.createElement("span");
+        scoreSpan.className = "rank-score";
+        scoreSpan.textContent = `${Number(entry.score).toLocaleString()}점`;
+
+        li.appendChild(left);
+        li.appendChild(scoreSpan);
+        targetUl.appendChild(li);
+      });
+    }
+
+    async function fetchTop3Ranking() {
+      try {
+        const res = await fetch(getRankingEndpoint(), { method: "GET" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        state.top3 = normalizeTop3List(data);
+      } catch (err) {
+        console.warn("랭킹 불러오기 실패:", err);
+      }
+      renderRankingList(el.startRankList, state.top3);
+      renderRankingList(el.endRankList, state.top3);
+      updateHud();
+    }
+
+    async function saveRanking(nickname, score) {
+      // 1) 기존 TOP 3를 GET으로 불러온 뒤 2) 새 기록을 합쳐 정렬 후 3) 상위 3개만 PUT으로 저장
+      const getRes = await fetch(getRankingEndpoint(), { method: "GET" });
+      if (!getRes.ok) {
+        throw new Error(`랭킹 조회 실패 (${getRes.status})`);
+      }
+      const existingRaw = await getRes.json();
+      const existingTop3 = normalizeTop3List(existingRaw);
+
+      const merged = [
+        ...existingTop3,
+        {
+          nickname: sanitizeNickname(nickname),
+          score: Number(score) || 0,
+          createdAt: Date.now()
+        }
+      ]
+        .sort((a, b) => {
+          if (b.score !== a.score) return b.score - a.score;
+          return a.createdAt - b.createdAt;
+        })
+        .slice(0, 3);
+
+      const putRes = await fetch(getRankingEndpoint(), {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(merged)
+      });
+
+      if (!putRes.ok) {
+        throw new Error(`랭킹 저장 실패 (${putRes.status})`);
+      }
+
+      state.top3 = merged;
+      renderRankingList(el.startRankList, state.top3);
+      renderRankingList(el.endRankList, state.top3);
+      updateHud();
+    }
+
+    // =========================================================================
+    // 버튼 & 폼 이벤트 연결
+    // =========================================================================
+    el.startBtn.addEventListener("click", startNewGame);
+    el.restartMidBtn.addEventListener("click", startNewGame);
+    el.playAgainBtn.addEventListener("click", startNewGame);
+
+    el.toTitleBtn.addEventListener("click", () => {
+      switchScreen("start");
+      fetchTop3Ranking();
+    });
+
+    el.goHomeBtn.addEventListener("click", () => {
+      switchScreen("start");
+      fetchTop3Ranking();
+    });
+
+    el.saveRankForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (state.isSavingRank) return;
+
+      if (state.rankSavedThisGame) {
+        el.rankStatusMsg.textContent = "이번 판 기록은 이미 등록되었어요! 한 판 더 도전해 봐.";
+        el.rankStatusMsg.classList.remove("error");
+        return;
+      }
+
+      const nick = sanitizeNickname(el.nicknameInput.value);
+      if (!isValidNickname(nick)) {
+        el.rankStatusMsg.textContent = "닉네임은 한글, 영어, 숫자 2~6글자로 입력해 줘!";
+        el.rankStatusMsg.classList.add("error");
+        return;
+      }
+
+      state.isSavingRank = true;
+      el.saveRankBtn.disabled = true;
+      el.saveRankBtn.textContent = "저장 중...";
+      el.rankStatusMsg.textContent = "실시간 랭킹에 기록을 등록하는 중...";
+      el.rankStatusMsg.classList.remove("error");
+
+      try {
+        await saveRanking(nick, state.score);
+        state.rankSavedThisGame = true;
+        el.nicknameInput.disabled = true;
+        el.saveRankBtn.textContent = "등록 완료";
+        el.rankStatusMsg.textContent = "기록 등록 완료! TOP 3 랭킹이 업데이트되었어.";
+      } catch (err) {
+        el.saveRankBtn.disabled = false;
+        el.saveRankBtn.textContent = "기록 등록하기";
+        el.rankStatusMsg.textContent = `저장 중 오류가 났어 (${err.message}). 잠시 후 다시 시도해 줘!`;
+        el.rankStatusMsg.classList.add("error");
+      } finally {
+        state.isSavingRank = false;
+      }
+    });
+
+    // =========================================================================
+    // 초기 실행
+    // =========================================================================
+    (function init() {
+      el.startRoomBadge.textContent = `방: ${GAME_ROOM_ID}`;
+      el.endRoomBadge.textContent = `방: ${GAME_ROOM_ID}`;
+      fetchTop3Ranking();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>골든 매치 ⚽</title>
+<style>
+  :root{--gold:#ffcf33;--red:#e5383b;--ink:#08241a;--chalk:#f5f7f2}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+  html,body{margin:0;height:100%;background:var(--ink);color:var(--chalk);overflow:hidden;touch-action:none;
+    font-family:"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif}
+  #app{height:100dvh;max-width:1000px;margin:0 auto;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 6px env(safe-area-inset-bottom)}
+  #hud{display:flex;justify-content:center;gap:10px;padding:5px;font-weight:800;font-size:clamp(16px,4vw,24px)}
+  #hud div{background:#0b2d20;border:2px solid #1d5a41;border-radius:10px;padding:2px 14px}
+  #b{color:#7fb2ff}#r{color:#ff8b8d}#tm{color:var(--gold);min-width:78px;text-align:center}
+  #stage{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+  canvas{border-radius:12px;border:3px solid #1d5a41}
+  .overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+    background:rgba(5,25,17,.92);text-align:center;padding:10px;overflow:auto;border-radius:12px}
+  .hidden{display:none!important}
+  h1{margin:0;font-size:clamp(26px,7vw,46px);color:var(--gold);text-shadow:3px 3px 0 #000}
+  h2{margin:0;font-size:clamp(24px,6vw,36px);color:var(--gold)}
+  p{margin:2px 0;font-size:clamp(12px,3.2vw,16px);line-height:1.5}
+  button{font:inherit;font-weight:800;border:0;border-radius:12px;cursor:pointer;color:var(--ink);background:var(--gold);
+    padding:9px 22px;font-size:clamp(15px,4vw,19px);box-shadow:0 4px 0 #b88e00}
+  button:active{transform:translateY(3px)}button:disabled{opacity:.5}
+  input{font:inherit;font-size:16px;padding:8px;border-radius:10px;border:2px solid #1d5a41;background:#0b2d20;color:var(--chalk);width:150px;text-align:center;user-select:text}
+  .rank{background:#0b2d20;border:2px solid #1d5a41;border-radius:12px;padding:6px 14px;min-width:220px}
+  .rank ol{list-style:none;margin:4px 0 0;padding:0;font-weight:700}
+  .rank li{display:flex;justify-content:space-between;gap:14px;padding:2px 0}
+  #msg{min-height:1.2em;color:#ffd7d7;font-size:14px}
+  /* 터치 조작: 조이스틱 + 버튼 3개 */
+  #ctl{display:flex;justify-content:space-between;align-items:center;padding:4px 14px}
+  #joy{position:relative;width:116px;height:116px;border-radius:50%;background:#0b2d20;border:3px solid #1d5a41;touch-action:none}
+  #knob{position:absolute;left:33px;top:33px;width:50px;height:50px;border-radius:50%;background:var(--gold)}
+  #btns{display:flex;align-items:center;gap:10px}
+  .rb{width:66px;height:66px;border-radius:50%;padding:0;font-size:16px;color:#fff}
+  #tk{background:#2f7bff;box-shadow:0 4px 0 #1b4aa6}#ps{background:#2fbf71;box-shadow:0 4px 0 #1b7a47}
+  #shoot{width:96px;height:96px;background:var(--red);box-shadow:0 5px 0 #8f1d20;font-size:22px}
+  #tip{text-align:center;font-size:12px;color:#8fb9a4}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="hud"><div id="b">나 0</div><div id="tm">0'</div><div id="r">0 CPU</div></div>
+  <div id="stage">
+    <canvas id="cv" width="800" height="480"></canvas>
+    <div id="start" class="overlay">
+      <h1>⚽ 골든 매치</h1>
+      <p>2 대 2 미니 축구! 90분(90초) 안에 CPU보다 많이 넣으면 승리 🏆</p>
+      <p>이동: 방향키/WASD · <b>슛</b>: 스페이스(꾹 눌러 힘 모으기) · <b>패스</b>: X · <b>수비(뺏기)</b>: Z</p>
+      <p>슛할 때 ↑ ↓ 를 누르면 위/아래 구석으로, 안 누르면 자동 조준!</p>
+      <div class="rank"><div>🏆 실시간 TOP 3</div><ol id="rk1"><li>불러오는 중...</li></ol></div>
+      <button id="go">킥오프!</button>
+    </div>
+    <div id="over" class="overlay hidden">
+      <h2 id="res">경기 종료</h2>
+      <p id="fin"></p>
+      <div class="rank"><div>🏆 실시간 TOP 3</div><ol id="rk2"><li>불러오는 중...</li></ol></div>
+      <input id="nick" maxlength="6" placeholder="닉네임 2~6자" autocomplete="off">
+      <button id="save">기록 등록하기</button>
+      <div id="msg"></div>
+      <button id="again">다시 경기</button>
+    </div>
+  </div>
+  <div id="ctl">
+    <div id="joy"><div id="knob"></div></div>
+    <div id="btns"><button id="tk" class="rb">수비</button><button id="ps" class="rb">패스</button><button id="shoot" class="rb">슛!</button></div>
+  </div>
+  <div id="tip">PC: 방향키 이동 · 스페이스 슛(↑↓로 구석 선택) · X 패스 · Z 수비</div>
+</div>
+
+<script>
+/* ========== 1) 설정 (랭킹 방 ID는 고정!) ========== */
+const DB_URL = "https://top3-278a0-default-rtdb.firebaseio.com";
+const GAME_ROOM_ID = "fifa_match_h5t2w8";
+const RANK_URL = `${DB_URL}/${GAME_ROOM_ID}/top3.json`;
+const W = 800, H = 480, G1 = 170, G2 = 310, PR = 12, BR = 7;   // 경기장, 골문 위/아래, 선수/공 크기
+const $ = id => document.getElementById(id);
+const cv = $("cv"), ctx = cv.getContext("2d");
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/* ========== 2) 상태 ========== */
+let st = "start", ph = "play", frz = 0, t = 0, time = 0, lastGoal = 0, ctrl = 0;
+let sc = [0, 0], P = [], K = [], ball, owner = null;      // P: 선수 4명(0,1=나 / 2,3=CPU), K: 골키퍼 2명, owner: 공을 가진 선수
+let keys = {}, jx = 0, jy = 0, inp = { x: 0, y: 0 }, charge = 0, charging = false;
+let shake = 0, flash = 0, pops = [], parts = [], saving = false;
+
+const mk = (x, y, team, c) => ({ x, y, vx: 0, vy: 0, a: team ? Math.PI : 0, fx: team ? -1 : 1, fy: 0, team, c, cd: 0, st: 0, tk: 0, lg: 0, hit: false });
+const pop = (text, x, y, c) => pops.push({ text, x, y, c, life: 1.4 });
+
+function resetPos(bt) {                       // bt: 킥오프로 공을 가질 팀
+  P = [mk(300, 190, 0, "#2f7bff"), mk(300, 290, 0, "#2f7bff"), mk(500, 290, 1, "#e5383b"), mk(500, 190, 1, "#e5383b")];
+  K = [mk(28, 240, 0, "#7fb2ff"), mk(W - 28, 240, 1, "#ff9a9c")];
+  ball = { x: 400, y: 240, vx: 0, vy: 0, pass: null };
+  const p = P[bt * 2]; p.x = bt ? 420 : 380; p.y = 240; owner = p; ctrl = 0;
+}
+function resize() {
+  const s = $("stage"), k = Math.min(s.clientWidth / W, s.clientHeight / H);
+  cv.style.width = W * k + "px"; cv.style.height = H * k + "px";
+}
+addEventListener("resize", resize);
+function hud() { $("b").textContent = "나 " + sc[0]; $("r").textContent = sc[1] + " CPU"; $("tm").textContent = Math.min(90, Math.floor(t)) + "'"; }
+function startGame() {
+  sc = [0, 0]; t = 0; ph = "play"; pops = []; parts = []; resetPos(0); st = "play";
+  $("start").classList.add("hidden"); $("over").classList.add("hidden");
+  pop("KICK OFF!", 400, 150, "#ffcf33"); hud();
+}
+
+/* ========== 3) 슛 · 패스 · 수비 ========== */
+function kick(p, tx, ty, pw) {                // (tx,ty) 방향으로 pw 속도로 공 차기
+  const d = Math.hypot(tx - p.x, ty - p.y) || 1, ux = (tx - p.x) / d, uy = (ty - p.y) / d;
+  ball.vx = ux * pw; ball.vy = uy * pw; ball.x = p.x + ux * (PR + BR + 2); ball.y = p.y + uy * (PR + BR + 2);
+  owner = null; p.cd = 0.4; ball.pass = null;
+}
+function shot(p, pw, iy) {                    // 항상 상대 골문을 향해 슛! iy로 위/아래 구석 선택
+  const gk = K[1 - p.team];
+  let ty = Math.abs(iy) > 0.3 ? 240 + Math.sign(iy) * 62 : (gk.y > 240 ? 205 : 275);   // 입력 없으면 키퍼 반대쪽 자동 조준
+  kick(p, p.team ? 0 : W, ty + (Math.random() - .5) * 8, pw);
+  pop(pw > 800 ? "강슛!! 🔥" : "슛!", p.x, p.y - 26, "#fff");
+}
+function pass(p) {                            // 같은 팀 동료에게 패스 (달리는 방향 예측)
+  const m = P.find(q => q.team === p.team && q !== p);
+  kick(p, m.x + m.vx * .35, m.y + m.vy * .35, 470); ball.pass = m;
+  if (p.team === 0) { ctrl = P.indexOf(m); pop("패스!", p.x, p.y - 26, "#9cf"); }
+}
+function tackle(p) {                          // 수비: 공(또는 공 가진 상대) 쪽으로 슬라이딩
+  if (p.tk > 0 || p.lg > 0 || p.st > 0 || owner === p) return;
+  const o = owner && owner.team !== p.team ? owner : ball;
+  p.a = Math.atan2(o.y - p.y, o.x - p.x); p.tk = 1; p.lg = 0.2; p.hit = false;
+}
+function goal(who) {
+  sc[who]++; ph = "goal"; frz = 2; lastGoal = who; owner = null; ball.vx = ball.vy = 0; shake = 16; flash = .6;
+  pop(who === 0 ? "GOAL!! ⚽ 나이스 골!" : "실점 😭", 400, 200, who === 0 ? "#ffcf33" : "#ff6b6b");
+  if (who === 0) for (let i = 0; i < 70; i++)
+    parts.push({ x: 780, y: 240, vx: -Math.random() * 400, vy: (Math.random() - .5) * 500, life: 1.4, c: ["#ffcf33", "#fff", "#6cff9e", "#7fb2ff"][i % 4] });
+  hud();
+}
+
+/* ========== 4) CPU와 동료 AI ========== */
+function ai(p, dt) {                          // [목표x, 목표y, 속도] 반환
+  const tm = p.team, d = tm ? -1 : 1, gx = tm ? 0 : W, ownX = tm ? W : 0, sp = tm ? 150 : 160;
+  const m = P.find(q => q.team === tm && q !== p);
+  const go = (x, y, s) => [x - p.x, y - p.y, s];
+  if (owner === p) {                          // 내가 공 가짐: 골대로 드리블 → 가까우면 슛 / 막히면 패스
+    if (Math.abs(gx - p.x) < 250 && p.cd <= 0 && Math.random() < dt * 3) { shot(p, 650, 0); return [0, 0, 0]; }
+    if (P.some(q => q.team !== tm && dist(p, q) < 44) && Math.random() < dt * 1.2) { pass(p); return [0, 0, 0]; }
+    return go(gx, 240 + Math.sin(time * 1.8 + p.x) * 70, 140);
+  }
+  if (owner && owner.team === tm)             // 동료가 공 가짐: 빈 공간으로 달려가기
+    return go(clamp(owner.x + d * 120, 50, W - 50), clamp(480 - owner.y, 70, 410), sp);
+  if (dist(p, ball) <= dist(m, ball)) {       // 내가 공에 가장 가까움: 쫓아가기 + 수비
+    if (owner && dist(p, owner) < 46 && p.tk <= 0 && Math.random() < dt * (tm ? 1.6 : 2.5)) tackle(p);
+    return go(ball.x + ball.vx * .2, ball.y + ball.vy * .2, sp);
+  }
+  return go((ball.x + ownX) / 2, clamp(ball.y, 90, 390), sp * .9);   // 아니면 수비 위치 지키기
+}
+
+/* ========== 5) 매 프레임 업데이트 ========== */
+function update(dt) {
+  time += dt; shake = Math.max(0, shake - 30 * dt); flash = Math.max(0, flash - dt * 1.2);
+  pops.forEach(p => { p.life -= dt; p.y -= 20 * dt; }); pops = pops.filter(p => p.life > 0);
+  parts.forEach(p => { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 500 * dt; p.life -= dt; }); parts = parts.filter(p => p.life > 0);
+  if (ph === "goal") { frz -= dt; if (frz <= 0) { resetPos(1 - lastGoal); ph = "play"; } return; }
+  t += dt; hud(); if (t >= 90) return endGame();
+
+  // 조작 선수 자동 선택: 공 가진 선수 / 공에 더 가까운 동료
+  if (owner && owner.team === 0) ctrl = P.indexOf(owner);
+  else if (dist(P[1 - ctrl], ball) + 30 < dist(P[ctrl], ball)) ctrl = 1 - ctrl;
+
+  let ix = (keys.arrowright || keys.d ? 1 : 0) - (keys.arrowleft || keys.a ? 1 : 0);
+  let iy = (keys.arrowdown || keys.s ? 1 : 0) - (keys.arrowup || keys.w ? 1 : 0);
+  if (Math.abs(jx) + Math.abs(jy) > .1) { ix = jx; iy = jy; }
+  inp = { x: ix, y: iy };
+
+  P.forEach((p, i) => {
+    p.cd -= dt; p.tk -= dt; p.st -= dt;
+    let dx = 0, dy = 0, sp = 0;
+    if (p.lg > 0) {                            // 슬라이딩 중
+      p.lg -= dt; dx = p.fx; dy = p.fy; sp = 320;
+      if (owner && owner.team !== p.team && dist(p, owner) < PR * 2 + 8) {
+        if (Math.random() < (p.team ? .55 : .85)) { owner.st = .7; owner = p; pop("뺏었다! 💪", p.x, p.y - 26, "#6cff9e"); if (p.team === 0) ctrl = i; }
+        else { p.st = .5; pop("막혔다!", p.x, p.y - 26, "#fff"); }
+        p.lg = 0; p.hit = true;
+      }
+      if (p.lg <= 0) { if (!p.hit && owner !== p) p.st = .35; p.hit = false; }
+    } else if (p.st > 0) sp = 0;               // 넘어져 있음
+    else if (i === ctrl) { dx = ix; dy = iy; sp = owner === p ? 165 : 180; }
+    else { const a = ai(p, dt); dx = a[0]; dy = a[1]; sp = a[2]; }
+    const m = Math.hypot(dx, dy);
+    if (m > .08 && sp > 0) {
+      const k = Math.min(m, 1); p.vx = dx / m * sp * k; p.vy = dy / m * sp * k;
+      if (p.lg <= 0) { const da = Math.atan2(Math.sin(Math.atan2(dy, dx) - p.a), Math.cos(Math.atan2(dy, dx) - p.a)); p.a += clamp(da, -12 * dt, 12 * dt); }  // 부드럽게 방향 전환
+    } else { p.vx = p.vy = 0; }
+    p.fx = Math.cos(p.a); p.fy = Math.sin(p.a);
+    p.x = clamp(p.x + p.vx * dt, PR, W - PR); p.y = clamp(p.y + p.vy * dt, PR, H - PR);
+  });
+
+  // 공: 가진 선수 발에 딱 붙어 따라다님 (방향을 틀어도 안 빠짐)
+  if (owner) {
+    const k = Math.min(1, 28 * dt);
+    ball.x += (owner.x + owner.fx * (PR + BR) - ball.x) * k; ball.y += (owner.y + owner.fy * (PR + BR) - ball.y) * k;
+    ball.vx = ball.vy = 0; ball.y = clamp(ball.y, BR, H - BR);
+    if (!(ball.y > G1 && ball.y < G2)) ball.x = clamp(ball.x, BR, W - BR);
+  } else {
+    ball.x += ball.vx * dt; ball.y += ball.vy * dt;
+    const f = Math.pow(0.35, dt); ball.vx *= f; ball.vy *= f;
+    if (ball.y < BR) { ball.y = BR; ball.vy = Math.abs(ball.vy) * .7; }
+    if (ball.y > H - BR) { ball.y = H - BR; ball.vy = -Math.abs(ball.vy) * .7; }
+    if (!(ball.y > G1 && ball.y < G2)) {
+      if (ball.x < BR) { ball.x = BR; ball.vx = Math.abs(ball.vx) * .7; }
+      if (ball.x > W - BR) { ball.x = W - BR; ball.vx = -Math.abs(ball.vx) * .7; }
+    }
+    const sp = Math.hypot(ball.vx, ball.vy);   // 느린 공(또는 패스받는 선수)은 가까운 선수가 잡음
+    const c = P.filter(p => p.cd <= 0 && p.st <= 0 && dist(p, ball) < PR + BR + 3 && (sp < 380 || ball.pass === p)).sort((a, b) => dist(a, ball) - dist(b, ball))[0];
+    if (c) { owner = c; ball.pass = null; if (c.team === 0) ctrl = P.indexOf(c); }
+  }
+
+  // 골키퍼: 공 높이를 천천히 따라가고, 닿으면 쳐냄
+  K.forEach((k, i) => {
+    const d = i ? -1 : 1, s = (i ? 70 : 85) * dt; k.cd -= dt;
+    k.y += clamp(clamp(ball.y, G1 + 6, G2 - 6) - k.y, -s, s);
+    if (k.cd <= 0 && dist(k, ball) < PR + BR + 8 && (owner || ball.vx * d < 0)) {
+      if (owner) owner.st = .5;
+      owner = null; ball.pass = null; ball.vx = d * (280 + Math.random() * 160); ball.vy = (Math.random() - .5) * 320; k.cd = .5;
+      pop("선방! 🧤", k.x + d * 70, k.y - 30, "#fff"); shake = 6;
+    }
+  });
+
+  if (charging) charge = Math.min(1, charge + dt / 0.7);
+  if (ball.x > W + 2 && ball.y > G1 && ball.y < G2) goal(0);
+  else if (ball.x < -2 && ball.y > G1 && ball.y < G2) goal(1);
+}
+
+/* ===== 조작 동작 ===== */
+function shootRelease() {                      // 슛 버튼을 뗄 때: 모은 힘만큼 강하게
+  const p = P[ctrl];
+  if (st === "play" && ph === "play" && charging && (owner === p || (!owner && p.cd <= 0 && dist(p, ball) < PR + BR + 14))) shot(p, 560 + charge * 300, inp.y);
+  charging = false; charge = 0;
+}
+const doPass = () => { const p = P[ctrl]; if (st === "play" && ph === "play" && owner === p) pass(p); };
+const doTackle = () => { if (st === "play" && ph === "play") tackle(P[ctrl]); };
+
+function endGame() {
+  st = "over";
+  const win = sc[0] > sc[1], draw = sc[0] === sc[1];
+  const score = Math.max(0, sc[0] * 100 + (sc[0] - sc[1]) * 30 + (win ? 200 : draw ? 50 : 0));
+  $("res").textContent = win ? "🏆 승리!" : draw ? "🤝 무승부" : "😢 패배";
+  $("fin").innerHTML = `나 <b>${sc[0]}</b> : <b>${sc[1]}</b> CPU · 점수 <b id="sv" style="color:#ffcf33;font-size:1.4em">${score}</b>점`;
+  $("msg").textContent = ""; $("save").disabled = false;
+  $("over").classList.remove("hidden"); loadRanking($("rk2"));
+}
+
+/* ========== 6) 그리기 ========== */
+function player(p, ring) {
+  ctx.fillStyle = "rgba(0,0,0,.3)"; ctx.beginPath(); ctx.ellipse(p.x, p.y + PR - 2, PR, 5, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = p.st > 0 ? "#888" : p.c; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(p.x, p.y, PR, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(p.x + p.fx * 7, p.y + p.fy * 7, 3, 0, 7); ctx.fill();
+  if (ring) { ctx.strokeStyle = "#ffcf33"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(p.x, p.y, PR + 5, 0, 7); ctx.stroke();
+    ctx.fillStyle = "#ffcf33"; ctx.beginPath(); ctx.moveTo(p.x, p.y - 22); ctx.lineTo(p.x - 6, p.y - 32); ctx.lineTo(p.x + 6, p.y - 32); ctx.fill(); }
+}
+function draw() {
+  ctx.save();
+  if (shake > 0) ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
+  for (let i = 0; i < 10; i++) { ctx.fillStyle = i % 2 ? "#0e3b2a" : "#124530"; ctx.fillRect(i * 80, 0, 80, H); }
+  ctx.strokeStyle = "rgba(245,247,242,.75)"; ctx.lineWidth = 3; ctx.strokeRect(4, 4, W - 8, H - 8);
+  ctx.beginPath(); ctx.moveTo(400, 4); ctx.lineTo(400, H - 4); ctx.stroke();
+  ctx.beginPath(); ctx.arc(400, 240, 60, 0, 7); ctx.stroke();
+  ctx.strokeRect(4, 120, 100, 240); ctx.strokeRect(W - 104, 120, 100, 240);
+  ctx.fillStyle = "rgba(255,255,255,.2)"; ctx.fillRect(0, G1, 8, G2 - G1); ctx.fillRect(W - 8, G1, 8, G2 - G1);
+  ctx.fillStyle = "#fff"; [G1, G2].forEach(y => { ctx.fillRect(0, y - 2, 14, 4); ctx.fillRect(W - 14, y - 2, 14, 4); });
+  K.forEach(k => player(k)); P.forEach((p, i) => player(p, st === "play" && i === ctrl));
+  ctx.fillStyle = "rgba(0,0,0,.3)"; ctx.beginPath(); ctx.ellipse(ball.x, ball.y + BR - 1, BR, 3, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(ball.x, ball.y, BR, 0, 7); ctx.fill();
+  ctx.fillStyle = "#222"; ctx.beginPath(); ctx.arc(ball.x, ball.y, 3, 0, 7); ctx.fill();
+  if (charging && st === "play") {             // 슛 힘 게이지
+    const p = P[ctrl]; ctx.fillStyle = "#0b2d20"; ctx.fillRect(p.x - 25, p.y + 20, 50, 8);
+    ctx.fillStyle = charge > .8 ? "#e5383b" : "#6cff9e"; ctx.fillRect(p.x - 25, p.y + 20, 50 * charge, 8);
+  }
+  parts.forEach(p => { ctx.globalAlpha = Math.max(p.life, 0); ctx.fillStyle = p.c; ctx.fillRect(p.x, p.y, 6, 6); });
+  ctx.globalAlpha = 1; ctx.textAlign = "center"; ctx.font = "800 28px sans-serif"; ctx.lineWidth = 5; ctx.strokeStyle = "#000";
+  pops.forEach(p => { ctx.globalAlpha = Math.min(p.life, 1); ctx.fillStyle = p.c; ctx.strokeText(p.text, p.x, p.y); ctx.fillText(p.text, p.x, p.y); });
+  ctx.globalAlpha = 1;
+  if (flash > 0) { ctx.fillStyle = `rgba(255,207,51,${flash})`; ctx.fillRect(0, 0, W, H); }
+  ctx.restore();
+}
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min((now - last) / 1000, .05); last = now;
+  if (st === "play") update(dt);
+  draw(); requestAnimationFrame(loop);
+}
+
+/* ========== 7) 키보드 / 조이스틱 / 버튼 ========== */
+addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT") return;
+  const k = e.key.toLowerCase();
+  if (e.code === "Space") { e.preventDefault(); if (st === "start") return startGame(); if (!e.repeat && st === "play") charging = true; return; }
+  if (e.repeat) return;
+  if (k === "x") doPass(); else if (k === "z" || k === "shift") doTackle();
+  keys[k] = true; if (k.startsWith("arrow")) e.preventDefault();
+});
+addEventListener("keyup", e => { if (e.code === "Space") return shootRelease(); keys[e.key.toLowerCase()] = false; });
+const joy = $("joy"), knob = $("knob");
+function joyMove(e) {
+  const r = joy.getBoundingClientRect(); let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+  const m = Math.hypot(dx, dy), max = 48; if (m > max) { dx = dx / m * max; dy = dy / m * max; }
+  jx = dx / max; jy = dy / max; knob.style.transform = `translate(${dx}px,${dy}px)`;
+}
+joy.addEventListener("pointerdown", e => { joy.setPointerCapture(e.pointerId); joyMove(e); });
+joy.addEventListener("pointermove", e => { if (e.buttons || e.pointerType === "touch") joyMove(e); });
+["pointerup", "pointercancel"].forEach(ev => joy.addEventListener(ev, () => { jx = jy = 0; knob.style.transform = ""; }));
+$("shoot").addEventListener("pointerdown", e => { e.preventDefault(); if (st === "play") charging = true; });
+["pointerup", "pointerleave", "pointercancel"].forEach(ev => $("shoot").addEventListener(ev, () => { if (charging) shootRelease(); }));
+$("ps").addEventListener("pointerdown", e => { e.preventDefault(); doPass(); });
+$("tk").addEventListener("pointerdown", e => { e.preventDefault(); doTackle(); });
+$("go").onclick = startGame; $("again").onclick = startGame;
+
+/* ========== 8) 실시간 TOP 3 랭킹 (Firebase REST API) ========== */
+function toList(d) {
+  if (!d) return [];
+  return (Array.isArray(d) ? d : Object.values(d)).filter(r => r && typeof r.name === "string" && typeof r.score === "number");
+}
+async function fetchRanking() { const res = await fetch(RANK_URL); if (!res.ok) throw new Error("fail"); return toList(await res.json()); }
+async function loadRanking(ol) {               // textContent로 출력 → HTML 태그가 실행되지 않음
+  ol.innerHTML = ""; const medals = ["🥇", "🥈", "🥉"];
+  try {
+    const list = (await fetchRanking()).sort((a, b) => b.score - a.score).slice(0, 3);
+    if (!list.length) { const li = document.createElement("li"); li.textContent = "아직 기록이 없어요!"; ol.appendChild(li); return; }
+    list.forEach((r, i) => {
+      const li = document.createElement("li"), a = document.createElement("span"), b = document.createElement("span");
+      a.textContent = medals[i] + " " + r.name; b.textContent = r.score + "점"; li.append(a, b); ol.appendChild(li);
+    });
+  } catch (e) { const li = document.createElement("li"); li.textContent = "랭킹을 불러올 수 없어요"; ol.appendChild(li); }
+}
+async function saveRanking(name, score) {      // GET → 합치기 → 점수순 정렬 → 상위 3개만 PUT
+  const top3 = (await fetchRanking()).concat([{ name, score }]).sort((a, b) => b.score - a.score).slice(0, 3);
+  const res = await fetch(RANK_URL, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(top3) });
+  if (!res.ok) throw new Error("fail");
+}
+$("save").onclick = async () => {
+  if (saving) return;                          // 저장 중 중복 클릭 방지
+  const name = $("nick").value.trim();
+  if (!/^[가-힣a-zA-Z0-9]{2,6}$/.test(name)) { $("msg").textContent = "닉네임은 한글/영어/숫자 2~6글자예요!"; return; }
+  saving = true; $("save").disabled = true; $("msg").textContent = "저장 중...";
+  try { await saveRanking(name, Number($("sv").textContent)); $("msg").textContent = "등록 완료! 🎉"; await loadRanking($("rk2")); }
+  catch (e) { $("msg").textContent = "저장 실패, 다시 눌러 주세요."; $("save").disabled = false; }
+  finally { saving = false; }
+};
+
+/* ========== 9) 시작 ========== */
+resetPos(0); resize(); loadRanking($("rk1")); requestAnimationFrame(loop);
+</script>
+</body>
+</html>

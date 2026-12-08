@@ -1,0 +1,1906 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>물불게임 (Water & Fire) - 코우미의 웹 게임</title>
+  <style>
+    /* 기본 초기화 및 반응형 레이아웃 */
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    :root {
+      --bg-dark: #0e1324;
+      --panel-bg: rgba(20, 27, 49, 0.92);
+      --panel-border: rgba(255, 255, 255, 0.14);
+      --water-color: #38bdf8;
+      --fire-color: #fb7185;
+      --hazard-color: #f97316;
+      --gold-color: #fbbf24;
+      --text-main: #f8fafc;
+      --text-sub: #94a3b8;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: radial-gradient(circle at top, #1a2444 0%, var(--bg-dark) 70%);
+      color: var(--text-main);
+      font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* 화면 흔들림 효과 */
+    .shake {
+      animation: screenShake 0.28s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+    }
+
+    @keyframes screenShake {
+      10%, 90% { transform: translate3d(-3px, 2px, 0); }
+      20%, 80% { transform: translate3d(4px, -2px, 0); }
+      30%, 50%, 70% { transform: translate3d(-5px, 3px, 0); }
+      40%, 60% { transform: translate3d(5px, -3px, 0); }
+    }
+
+    /* 전체 게임 컨테이너 */
+    #app {
+      width: 100%;
+      max-width: 920px;
+      height: 100%;
+      max-height: 920px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 10px 12px;
+      gap: 8px;
+    }
+
+    /* 상단 HUD (점수, 목숨, 스테이지, 조작안내) */
+    #hud {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
+      padding: 8px 14px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      flex-shrink: 0;
+    }
+
+    .hud-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .hud-badge {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.06);
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      font-weight: 700;
+    }
+
+    .hud-label {
+      color: var(--text-sub);
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+
+    .hud-value {
+      font-variant-numeric: tabular-nums;
+      color: #fff;
+    }
+
+    .lives-hearts {
+      color: #ff5c77;
+      letter-spacing: 2px;
+      font-size: 1rem;
+    }
+
+    .controls-hint {
+      font-size: 0.78rem;
+      color: #cbd5e1;
+      background: rgba(56, 189, 248, 0.09);
+      border: 1px solid rgba(56, 189, 248, 0.22);
+      padding: 5px 10px;
+      border-radius: 10px;
+      line-height: 1.3;
+    }
+
+    .controls-hint strong.w-tag { color: var(--water-color); }
+    .controls-hint strong.f-tag { color: var(--fire-color); }
+
+    /* 캔버스 래퍼 */
+    #game-stage-wrapper {
+      position: relative;
+      flex: 1;
+      min-height: 240px;
+      width: 100%;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 2px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
+      background: #090d1a;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* 오버레이 화면 (시작 / 게임오버) */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(9, 13, 28, 0.9);
+      backdrop-filter: blur(6px);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 14px 16px;
+      text-align: center;
+      z-index: 20;
+      overflow-y: auto;
+    }
+
+    .overlay.active {
+      display: flex;
+    }
+
+    .title-pill {
+      display: inline-block;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      padding: 3px 11px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, rgba(56, 189, 248, 0.22), rgba(251, 113, 133, 0.22));
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #e2e8f0;
+      margin-bottom: 6px;
+    }
+
+    h1.game-title {
+      margin: 0 0 6px;
+      font-size: clamp(1.5rem, 3.8vw, 2.25rem);
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      background: linear-gradient(90deg, #7dd3fc 0%, #ffffff 50%, #fda4af 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .subtitle {
+      margin: 0 auto 10px;
+      max-width: 560px;
+      font-size: 0.86rem;
+      color: #cbd5e1;
+      line-height: 1.45;
+    }
+
+    /* 맵 선택 영역 */
+    .map-select-box {
+      width: 100%;
+      max-width: 580px;
+      margin-bottom: 12px;
+      text-align: left;
+    }
+
+    .map-select-label {
+      font-size: 0.8rem;
+      font-weight: 800;
+      color: #fde047;
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .map-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .map-card {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1.5px solid rgba(255, 255, 255, 0.14);
+      border-radius: 12px;
+      padding: 8px 10px;
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+      text-align: left;
+      color: var(--text-main);
+      font-family: inherit;
+    }
+
+    .map-card:hover {
+      background: rgba(255, 255, 255, 0.1);
+      transform: translateY(-1px);
+    }
+
+    .map-card.selected {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25);
+    }
+
+    .map-card-title {
+      font-size: 0.84rem;
+      font-weight: 800;
+      color: #fff;
+      margin-bottom: 2px;
+    }
+
+    .map-card-desc {
+      font-size: 0.72rem;
+      color: var(--text-sub);
+      line-height: 1.3;
+    }
+
+    .rules-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      width: 100%;
+      max-width: 580px;
+      margin-bottom: 12px;
+      text-align: left;
+    }
+
+    .rule-card {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 11px;
+      padding: 8px 11px;
+      font-size: 0.8rem;
+      line-height: 1.36;
+    }
+
+    .rule-card.water {
+      border-color: rgba(56, 189, 248, 0.4);
+    }
+
+    .rule-card.fire {
+      border-color: rgba(251, 113, 133, 0.4);
+    }
+
+    .rule-card.obstacle {
+      border-color: rgba(249, 115, 22, 0.45);
+      background: rgba(249, 115, 22, 0.08);
+    }
+
+    .rule-title {
+      font-weight: 800;
+      margin-bottom: 2px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .rule-card.water .rule-title { color: var(--water-color); }
+    .rule-card.fire .rule-title { color: var(--fire-color); }
+    .rule-card.obstacle .rule-title { color: #fb923c; }
+
+    /* 버튼 스타일 */
+    .btn {
+      border: none;
+      border-radius: 12px;
+      padding: 10px 22px;
+      font-size: 0.96rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform 0.12s ease, filter 0.15s ease, opacity 0.15s ease;
+      font-family: inherit;
+    }
+
+    .btn:active {
+      transform: scale(0.96);
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #0284c7, #e11d48);
+      color: #fff;
+      box-shadow: 0 6px 20px rgba(225, 29, 72, 0.35);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      filter: brightness(1.1);
+    }
+
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.12);
+      color: #f8fafc;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.2);
+    }
+
+    /* 게임 오버 & 랭킹 섹션 */
+    .gameover-summary {
+      display: flex;
+      gap: 14px;
+      justify-content: center;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+
+    .summary-box {
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 12px;
+      padding: 7px 16px;
+      min-width: 110px;
+    }
+
+    .summary-box span {
+      display: block;
+      font-size: 0.75rem;
+      color: var(--text-sub);
+    }
+
+    .summary-box strong {
+      font-size: 1.25rem;
+      color: var(--gold-color);
+    }
+
+    .ranking-submit-row {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+      width: 100%;
+      max-width: 440px;
+    }
+
+    #nickname-input {
+      flex: 1;
+      min-width: 150px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      background: rgba(15, 23, 42, 0.9);
+      color: #fff;
+      font-size: 0.95rem;
+      font-weight: 600;
+      outline: none;
+    }
+
+    #nickname-input:focus {
+      border-color: var(--water-color);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2);
+    }
+
+    #rank-status-msg {
+      min-height: 18px;
+      font-size: 0.82rem;
+      color: #7dd3fc;
+      margin-bottom: 6px;
+      font-weight: 600;
+    }
+
+    .leaderboard-box {
+      width: 100%;
+      max-width: 440px;
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 14px;
+      padding: 10px 14px;
+      margin-bottom: 12px;
+      text-align: left;
+    }
+
+    .leaderboard-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.85rem;
+      font-weight: 800;
+      color: var(--gold-color);
+      margin-bottom: 8px;
+      padding-bottom: 5px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .rank-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .rank-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(255, 255, 255, 0.04);
+      padding: 6px 10px;
+      border-radius: 9px;
+      font-size: 0.88rem;
+    }
+
+    .rank-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      overflow: hidden;
+    }
+
+    .rank-medal {
+      font-size: 1.05rem;
+      flex-shrink: 0;
+    }
+
+    .rank-nick {
+      font-weight: 700;
+      color: #f8fafc;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 180px;
+    }
+
+    .rank-score {
+      font-weight: 800;
+      color: #38bdf8;
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+
+    .gameover-actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    /* 터치 / 모바일 컨트롤 패드 */
+    #touch-controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
+      padding: 8px 12px;
+      flex-shrink: 0;
+    }
+
+    .dpad {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .touch-btn {
+      width: 52px;
+      height: 46px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(255, 255, 255, 0.09);
+      color: #fff;
+      font-size: 1.15rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: none;
+      transition: background 0.1s ease, transform 0.08s ease;
+    }
+
+    .touch-btn.pressed,
+    .touch-btn:active {
+      background: rgba(56, 189, 248, 0.35);
+      border-color: #7dd3fc;
+      transform: scale(0.94);
+    }
+
+    .touch-btn.jump-btn {
+      width: 72px;
+      background: rgba(251, 113, 133, 0.18);
+      border-color: rgba(251, 113, 133, 0.45);
+      font-size: 0.9rem;
+    }
+
+    .touch-btn.jump-btn.pressed,
+    .touch-btn.jump-btn:active {
+      background: rgba(251, 113, 133, 0.45);
+    }
+
+    .mode-switch-group {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .mode-pill-btn {
+      padding: 7px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+      font-size: 0.78rem;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .mode-pill-btn.active-water {
+      border-color: var(--water-color);
+      color: #7dd3fc;
+      background: rgba(56, 189, 248, 0.18);
+    }
+
+    .mode-pill-btn.active-fire {
+      border-color: var(--fire-color);
+      color: #fda4af;
+      background: rgba(251, 113, 133, 0.18);
+    }
+
+    .mode-pill-btn.active-both {
+      border-color: #c084fc;
+      color: #e9d5ff;
+      background: rgba(192, 132, 252, 0.2);
+    }
+
+    .mode-sub {
+      font-size: 0.68rem;
+      color: var(--text-sub);
+    }
+
+    /* 작은 화면(스마트폰 세로) 대응 */
+    @media (max-width: 640px) {
+      #app {
+        padding: 6px 8px;
+        gap: 6px;
+      }
+      #hud {
+        padding: 6px 10px;
+        gap: 6px;
+      }
+      .hud-badge {
+        padding: 4px 8px;
+        font-size: 0.8rem;
+      }
+      .controls-hint {
+        display: none;
+      }
+      .map-grid {
+        grid-template-columns: 1fr;
+        gap: 6px;
+      }
+      .rules-grid {
+        grid-template-columns: 1fr;
+        gap: 6px;
+      }
+      .touch-btn {
+        width: 46px;
+        height: 44px;
+        font-size: 1.05rem;
+      }
+      .touch-btn.jump-btn {
+        width: 62px;
+        font-size: 0.82rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <!-- 상단 HUD -->
+    <header id="hud">
+      <div class="hud-group">
+        <div class="hud-badge">
+          <span class="hud-label">점수</span>
+          <span id="hud-score" class="hud-value">0</span>
+        </div>
+        <div class="hud-badge">
+          <span class="hud-label">목숨</span>
+          <span id="hud-lives" class="lives-hearts">♥♥♥</span>
+        </div>
+        <div class="hud-badge">
+          <span class="hud-label">맵</span>
+          <span id="hud-stage" class="hud-value">1 / 3</span>
+        </div>
+      </div>
+
+      <div class="controls-hint">
+        <strong class="w-tag">물(파랑):</strong> A / D 이동, W 점프 &nbsp;|&nbsp;
+        <strong class="f-tag">불(빨강):</strong> ← / → 이동, ↑ 점프 (R: 재시작)
+      </div>
+    </header>
+
+    <!-- 게임 캔버스 및 시작/종료 오버레이 -->
+    <main id="game-stage-wrapper">
+      <canvas id="gameCanvas" width="880" height="520"></canvas>
+
+      <!-- 시작 화면 (맵 선택 포함) -->
+      <section id="start-overlay" class="overlay active" aria-label="시작 화면">
+        <div class="title-pill">KOUMI ARCADE • MAP SELECT &amp; OBSTACLES</div>
+        <h1 class="game-title">💧 물불게임 🔥</h1>
+        <p class="subtitle">
+          원하는 <strong>맵</strong>을 고르고, 파란 <strong>물 정령</strong>과 빨간 <strong>불 정령</strong>을 함께 이끌어 출구 문에 도착하세요!
+        </p>
+
+        <!-- 맵 선택 카드 목록 -->
+        <div class="map-select-box">
+          <div class="map-select-label">
+            <span>🗺️ 시작할 맵 선택</span>
+            <span id="selected-map-preview" style="color: #7dd3fc;">1. 쌍둥이 협곡 선택됨</span>
+          </div>
+          <div id="map-grid" class="map-grid">
+            <button type="button" class="map-card selected" data-stage-index="0">
+              <div class="map-card-title">1. 쌍둥이 협곡</div>
+              <div class="map-card-desc">좌우 순찰 톱날 1개 • 입문 추천</div>
+            </button>
+            <button type="button" class="map-card" data-stage-index="1">
+              <div class="map-card-title">2. 용암과 샘물의 다리</div>
+              <div class="map-card-desc">이동 장애물 2개 • 2단 구조</div>
+            </button>
+            <button type="button" class="map-card" data-stage-index="2">
+              <div class="map-card-title">3. 정령의 신전</div>
+              <div class="map-card-desc">이동 장애물 3개 • 고난도 협동</div>
+            </button>
+          </div>
+        </div>
+
+        <div class="rules-grid">
+          <div class="rule-card water">
+            <div class="rule-title">💧 물 정령 (A, D, W)</div>
+            <div>물 웅덩이·파란 보석 OK! <strong>불 웅덩이</strong>에 닿으면 목숨 -1</div>
+          </div>
+          <div class="rule-card fire">
+            <div class="rule-title">🔥 불 정령 (←, →, ↑)</div>
+            <div>불 웅덩이·빨간 보석 OK! <strong>물 웅덩이</strong>에 닿으면 목숨 -1</div>
+          </div>
+          <div class="rule-card obstacle" style="grid-column: 1 / -1;">
+            <div class="rule-title">⚙️ 움직이는 장애물 &amp; 점수</div>
+            <div>
+              주황색 <strong>순찰 톱날 장애물</strong>은 <strong>물/불 둘 다 위험</strong>해요! 보석(+100), 황금 별(+250), 맵 클리어(+500)를 모아 최고 점수를 노려보세요.
+            </div>
+          </div>
+        </div>
+
+        <button id="start-btn" class="btn btn-primary">선택한 맵으로 시작하기</button>
+      </section>
+
+      <!-- 게임 오버 화면 -->
+      <section id="gameover-overlay" class="overlay" aria-label="게임 오버 화면">
+        <div class="title-pill">GAME OVER • TOP 3 RANKING</div>
+        <h1 class="game-title">게임 오버!</h1>
+
+        <div class="gameover-summary">
+          <div class="summary-box">
+            <span>최종 점수</span>
+            <strong id="final-score-text">0</strong>
+          </div>
+          <div class="summary-box">
+            <span>클리어한 맵 수</span>
+            <strong id="final-stage-text">0개</strong>
+          </div>
+        </div>
+
+        <div class="ranking-submit-row">
+          <input
+            id="nickname-input"
+            type="text"
+            maxlength="6"
+            placeholder="닉네임 (2~6자, 한/영/숫자)"
+            autocomplete="off"
+          />
+          <button id="save-rank-btn" class="btn btn-primary">기록 등록하기</button>
+        </div>
+
+        <div id="rank-status-msg"></div>
+
+        <div class="leaderboard-box">
+          <div class="leaderboard-header">
+            <span>🏆 실시간 TOP 3 랭킹</span>
+            <span id="room-badge" style="font-size: 0.72rem; color: #94a3b8; font-weight: 600;"></span>
+          </div>
+          <ul id="rank-list" class="rank-list">
+            <li class="rank-item">
+              <span class="rank-left"><span class="rank-medal">🥇</span><span class="rank-nick">불러오는 중...</span></span>
+              <span class="rank-score">-</span>
+            </li>
+          </ul>
+        </div>
+
+        <div class="gameover-actions">
+          <button id="restart-btn" class="btn btn-primary">다시 플레이</button>
+          <button id="home-btn" class="btn btn-secondary">맵 선택 화면으로</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- 모바일/터치 조작 패드 -->
+    <footer id="touch-controls" aria-label="터치 조작 패드">
+      <div class="dpad">
+        <button id="btn-left" class="touch-btn" type="button" aria-label="왼쪽 이동">◀</button>
+        <button id="btn-right" class="touch-btn" type="button" aria-label="오른쪽 이동">▶</button>
+      </div>
+
+      <div class="mode-switch-group">
+        <button id="btn-control-mode" class="mode-pill-btn active-both" type="button">
+          조작: 둘 다 함께
+        </button>
+        <span id="mode-helper-text" class="mode-sub">탭해서 물/불/둘다 전환</span>
+      </div>
+
+      <div class="dpad">
+        <button id="btn-jump" class="touch-btn jump-btn" type="button" aria-label="점프">점프 ▲</button>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 고정 랭킹 방 ID 및 Firebase Realtime Database REST API 설정
+    //    - 친구들과 게임 이름이 겹쳐도 섞이지 않도록 고유 방 ID를 고정합니다.
+    //    - Date.now()나 Math.random()을 쓰지 않아 모든 기기에서 같은 방을 봅니다.
+    // =========================================================================
+    const FIREBASE_DB_URL = "https://top3-278a0-default-rtdb.firebaseio.com";
+    const GAME_ROOM_ID = "water_fire_koumi_9x4t7m";
+    const RANKING_ENDPOINT = `${FIREBASE_DB_URL}/${GAME_ROOM_ID}/top3.json`;
+
+    // =========================================================================
+    // 2. 캔버스 및 DOM 요소 참조
+    // =========================================================================
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const stageWrapper = document.getElementById("game-stage-wrapper");
+
+    const hudScoreEl = document.getElementById("hud-score");
+    const hudLivesEl = document.getElementById("hud-lives");
+    const hudStageEl = document.getElementById("hud-stage");
+
+    const startOverlay = document.getElementById("start-overlay");
+    const gameoverOverlay = document.getElementById("gameover-overlay");
+    const mapGridEl = document.getElementById("map-grid");
+    const selectedMapPreviewEl = document.getElementById("selected-map-preview");
+    const startBtn = document.getElementById("start-btn");
+    const restartBtn = document.getElementById("restart-btn");
+    const homeBtn = document.getElementById("home-btn");
+
+    const finalScoreText = document.getElementById("final-score-text");
+    const finalStageText = document.getElementById("final-stage-text");
+    const nicknameInput = document.getElementById("nickname-input");
+    const saveRankBtn = document.getElementById("save-rank-btn");
+    const rankStatusMsg = document.getElementById("rank-status-msg");
+    const rankListEl = document.getElementById("rank-list");
+    const roomBadgeEl = document.getElementById("room-badge");
+
+    const btnLeft = document.getElementById("btn-left");
+    const btnRight = document.getElementById("btn-right");
+    const btnJump = document.getElementById("btn-jump");
+    const btnControlMode = document.getElementById("btn-control-mode");
+    const modeHelperText = document.getElementById("mode-helper-text");
+
+    roomBadgeEl.textContent = `방: ${GAME_ROOM_ID}`;
+
+    // =========================================================================
+    // 3. 게임 물리 및 스테이지(맵) 데이터 정의 (논리 좌표 880 x 520 기준)
+    // =========================================================================
+    const WORLD_W = 880;
+    const WORLD_H = 520;
+    const GRAVITY = 0.56;
+    const MOVE_SPEED = 4.1;
+    const JUMP_FORCE = -11.4;
+    const MAX_LIVES = 3;
+
+    // obstacles: 움직이는 장애물 목록
+    // { x, y, r, axis: "x" | "y", minPos, maxPos, speed }
+    const STAGES = [
+      {
+        name: "1. 쌍둥이 협곡",
+        waterSpawn: { x: 64, y: 420 },
+        fireSpawn: { x: 118, y: 420 },
+        platforms: [
+          { x: 0, y: 484, w: 880, h: 36, type: "normal" },
+          { x: 210, y: 415, w: 165, h: 18, type: "normal" },
+          { x: 420, y: 345, w: 180, h: 18, type: "normal" },
+          { x: 140, y: 250, w: 160, h: 16, type: "waterOnly" },
+          { x: 560, y: 250, w: 160, h: 16, type: "fireOnly" },
+          { x: 650, y: 155, w: 190, h: 18, type: "normal" },
+          { x: 40, y: 155, w: 150, h: 18, type: "normal" }
+        ],
+        hazards: [
+          { x: 250, y: 468, w: 130, h: 16, kind: "water" },
+          { x: 470, y: 468, w: 130, h: 16, kind: "fire" },
+          { x: 460, y: 329, w: 90, h: 16, kind: "water" }
+        ],
+        obstacles: [
+          // 바닥 구간에서 좌우로 왕복하는 톱날 장애물
+          { x: 650, y: 468, r: 15, axis: "x", minPos: 630, maxPos: 840, speed: 2.1 }
+        ],
+        gems: [
+          { x: 285, y: 380, kind: "water" },
+          { x: 505, y: 300, kind: "fire" },
+          { x: 220, y: 215, kind: "water" },
+          { x: 640, y: 215, kind: "fire" },
+          { x: 440, y: 185, kind: "star" },
+          { x: 110, y: 120, kind: "water" }
+        ],
+        doors: {
+          water: { x: 680, y: 97, w: 46, h: 58 },
+          fire: { x: 765, y: 97, w: 46, h: 58 }
+        }
+      },
+      {
+        name: "2. 용암과 샘물의 다리",
+        waterSpawn: { x: 55, y: 420 },
+        fireSpawn: { x: 55, y: 110 },
+        platforms: [
+          { x: 0, y: 484, w: 880, h: 36, type: "normal" },
+          { x: 0, y: 175, w: 250, h: 18, type: "normal" },
+          { x: 300, y: 220, w: 280, h: 18, type: "normal" },
+          { x: 630, y: 175, w: 250, h: 18, type: "normal" },
+          { x: 180, y: 350, w: 210, h: 16, type: "waterOnly" },
+          { x: 490, y: 350, w: 210, h: 16, type: "fireOnly" }
+        ],
+        hazards: [
+          { x: 170, y: 468, w: 170, h: 16, kind: "fire" },
+          { x: 520, y: 468, w: 170, h: 16, kind: "water" },
+          { x: 380, y: 204, w: 120, h: 16, kind: "fire" }
+        ],
+        obstacles: [
+          // 중앙 다리 위 좌우 이동 장애물
+          { x: 340, y: 204, r: 15, axis: "x", minPos: 320, maxPos: 555, speed: 2.5 },
+          // 물/불 전용 발판 사이 수직 이동 장애물
+          { x: 440, y: 330, r: 15, axis: "y", minPos: 265, maxPos: 445, speed: 2.0 }
+        ],
+        gems: [
+          { x: 250, y: 440, kind: "water" },
+          { x: 605, y: 440, kind: "fire" },
+          { x: 285, y: 315, kind: "water" },
+          { x: 595, y: 315, kind: "fire" },
+          { x: 440, y: 165, kind: "star" },
+          { x: 720, y: 140, kind: "fire" }
+        ],
+        doors: {
+          water: { x: 750, y: 426, w: 46, h: 58 },
+          fire: { x: 730, y: 117, w: 46, h: 58 }
+        }
+      },
+      {
+        name: "3. 정령의 신전",
+        waterSpawn: { x: 60, y: 420 },
+        fireSpawn: { x: 780, y: 420 },
+        platforms: [
+          { x: 0, y: 484, w: 880, h: 36, type: "normal" },
+          { x: 150, y: 400, w: 170, h: 16, type: "normal" },
+          { x: 560, y: 400, w: 170, h: 16, type: "normal" },
+          { x: 345, y: 315, w: 190, h: 18, type: "normal" },
+          { x: 90, y: 230, w: 180, h: 16, type: "waterOnly" },
+          { x: 610, y: 230, w: 180, h: 16, type: "fireOnly" },
+          { x: 330, y: 145, w: 220, h: 18, type: "normal" }
+        ],
+        hazards: [
+          { x: 180, y: 468, w: 160, h: 16, kind: "fire" },
+          { x: 540, y: 468, w: 160, h: 16, kind: "water" },
+          { x: 375, y: 299, w: 130, h: 16, kind: "water" }
+        ],
+        obstacles: [
+          { x: 440, y: 468, r: 16, axis: "x", minPos: 365, maxPos: 515, speed: 2.8 },
+          { x: 305, y: 230, r: 15, axis: "y", minPos: 170, maxPos: 370, speed: 2.3 },
+          { x: 575, y: 230, r: 15, axis: "y", minPos: 170, maxPos: 370, speed: 2.3 }
+        ],
+        gems: [
+          { x: 235, y: 365, kind: "water" },
+          { x: 645, y: 365, kind: "fire" },
+          { x: 440, y: 265, kind: "star" },
+          { x: 180, y: 195, kind: "water" },
+          { x: 700, y: 195, kind: "fire" },
+          { x: 440, y: 110, kind: "star" }
+        ],
+        doors: {
+          water: { x: 370, y: 87, w: 46, h: 58 },
+          fire: { x: 464, y: 87, w: 46, h: 58 }
+        }
+      }
+    ];
+
+    // =========================================================================
+    // 4. 게임 상태 변수
+    // =========================================================================
+    let gameState = "START"; // "START" | "PLAYING" | "GAMEOVER"
+    let selectedStartStage = 0; // 시작 화면에서 고른 맵 인덱스
+    let currentStageIndex = 0; // 현재 플레이 중인 맵 인덱스
+    let clearedStageCount = 0; // 이번 판에서 클리어한 맵 수
+    let score = 0;
+    let lives = MAX_LIVES;
+    let isSavingScore = false;
+    let hasSubmittedThisRun = false;
+
+    let touchControlMode = "BOTH"; // "BOTH" | "WATER" | "FIRE"
+
+    function createPlayer(kind, x, y) {
+      return {
+        kind,
+        x,
+        y,
+        w: 28,
+        h: 34,
+        vx: 0,
+        vy: 0,
+        onGround: false,
+        invulnTimer: 0,
+        inDoor: false
+      };
+    }
+
+    let waterPlayer = createPlayer("water", 64, 420);
+    let firePlayer = createPlayer("fire", 118, 420);
+    let activeObstacles = [];
+    let activeGems = [];
+    let popups = [];
+    let particles = [];
+    let stageBannerTimer = 0;
+
+    const keys = {
+      a: false,
+      d: false,
+      w: false,
+      ArrowLeft: false,
+      ArrowRight: false,
+      ArrowUp: false
+    };
+
+    const touchInput = {
+      left: false,
+      right: false,
+      jump: false
+    };
+
+    // =========================================================================
+    // 5. 맵 선택 UI 제어
+    // =========================================================================
+    function selectMap(index) {
+      selectedStartStage = index;
+      const cards = mapGridEl.querySelectorAll(".map-card");
+      cards.forEach((card) => {
+        const idx = Number(card.getAttribute("data-stage-index"));
+        card.classList.toggle("selected", idx === index);
+      });
+      selectedMapPreviewEl.textContent = `${STAGES[index].name} 선택됨`;
+      loadStage(index);
+    }
+
+    mapGridEl.addEventListener("click", (e) => {
+      const card = e.target.closest(".map-card");
+      if (!card) return;
+      const idx = Number(card.getAttribute("data-stage-index"));
+      if (!Number.isNaN(idx)) {
+        selectMap(idx);
+      }
+    });
+
+    // =========================================================================
+    // 6. 시각 피드백 (흔들림, 팝업, 파티클)
+    // =========================================================================
+    function triggerScreenShake() {
+      stageWrapper.classList.remove("shake");
+      void stageWrapper.offsetWidth;
+      stageWrapper.classList.add("shake");
+    }
+
+    function addPopup(x, y, text, color = "#fde047") {
+      popups.push({ x, y, text, color, life: 52 });
+    }
+
+    function spawnParticles(x, y, color, count = 12) {
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
+        const speed = 1.4 + Math.random() * 3.2;
+        particles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 1.2,
+          color,
+          life: 28 + Math.floor(Math.random() * 14)
+        });
+      }
+    }
+
+    // =========================================================================
+    // 7. 스테이지 로드 및 게임 흐름 제어
+    // =========================================================================
+    function loadStage(index) {
+      currentStageIndex = index % STAGES.length;
+      const st = STAGES[currentStageIndex];
+
+      waterPlayer = createPlayer("water", st.waterSpawn.x, st.waterSpawn.y);
+      firePlayer = createPlayer("fire", st.fireSpawn.x, st.fireSpawn.y);
+
+      activeObstacles = (st.obstacles || []).map((ob) => ({
+        ...ob,
+        dir: 1,
+        angle: 0
+      }));
+
+      activeGems = st.gems.map((g, idx) => ({
+        id: `${currentStageIndex}-${idx}`,
+        x: g.x,
+        y: g.y,
+        r: 11,
+        kind: g.kind,
+        collected: false,
+        bobPhase: idx * 0.9
+      }));
+
+      popups = [];
+      particles = [];
+      stageBannerTimer = 75;
+      updateHUD();
+    }
+
+    function startNewGame() {
+      score = 0;
+      lives = MAX_LIVES;
+      clearedStageCount = 0;
+      hasSubmittedThisRun = false;
+      isSavingScore = false;
+      saveRankBtn.disabled = false;
+      nicknameInput.disabled = false;
+      rankStatusMsg.textContent = "";
+
+      startOverlay.classList.remove("active");
+      gameoverOverlay.classList.remove("active");
+      gameState = "PLAYING";
+
+      loadStage(selectedStartStage);
+    }
+
+    function triggerGameOver() {
+      if (gameState === "GAMEOVER") return;
+      gameState = "GAMEOVER";
+      triggerScreenShake();
+
+      finalScoreText.textContent = score.toLocaleString("ko-KR");
+      finalStageText.textContent = `${clearedStageCount}개`;
+      rankStatusMsg.textContent = "";
+      hasSubmittedThisRun = false;
+      isSavingScore = false;
+      saveRankBtn.disabled = false;
+      nicknameInput.disabled = false;
+
+      gameoverOverlay.classList.add("active");
+      fetchTop3Ranking();
+    }
+
+    function returnToStartScreen() {
+      gameState = "START";
+      gameoverOverlay.classList.remove("active");
+      startOverlay.classList.add("active");
+      loadStage(selectedStartStage);
+    }
+
+    function updateHUD() {
+      hudScoreEl.textContent = score.toLocaleString("ko-KR");
+      const safeLives = Math.max(0, lives);
+      hudLivesEl.textContent = "♥".repeat(safeLives) + "♡".repeat(Math.max(0, MAX_LIVES - safeLives));
+      hudStageEl.textContent = `${currentStageIndex + 1} / ${STAGES.length}`;
+    }
+
+    // =========================================================================
+    // 8. 충돌 판정 및 물리 업데이트 (장애물 포함)
+    // =========================================================================
+    function rectsOverlap(a, b) {
+      return (
+        a.x < b.x + b.w &&
+        a.x + a.w > b.x &&
+        a.y < b.y + b.h &&
+        a.y + a.h > b.y
+      );
+    }
+
+    // 사각형(캐릭터)과 원(톱날 장애물) 충돌 판정
+    function circleRectOverlap(cx, cy, cr, rect) {
+      const closestX = Math.max(rect.x, Math.min(cx, rect.x + rect.w));
+      const closestY = Math.max(rect.y, Math.min(cy, rect.y + rect.h));
+      const dx = cx - closestX;
+      const dy = cy - closestY;
+      return dx * dx + dy * dy < cr * cr;
+    }
+
+    function canPassPlatform(player, plat) {
+      if (plat.type === "waterOnly") return player.kind === "water";
+      if (plat.type === "fireOnly") return player.kind === "fire";
+      return true;
+    }
+
+    function handlePlayerDamage(player, reasonText) {
+      if (player.invulnTimer > 0 || gameState !== "PLAYING") return;
+
+      lives -= 1;
+      player.invulnTimer = 85;
+      triggerScreenShake();
+      spawnParticles(
+        player.x + player.w / 2,
+        player.y + player.h / 2,
+        player.kind === "water" ? "#38bdf8" : "#fb7185",
+        18
+      );
+      addPopup(player.x + player.w / 2, player.y - 8, reasonText, "#ff6b81");
+
+      player.vy = -7.2;
+      const st = STAGES[currentStageIndex];
+      if (player.y > WORLD_H - 60) {
+        const spawn = player.kind === "water" ? st.waterSpawn : st.fireSpawn;
+        player.x = spawn.x;
+        player.y = spawn.y;
+        player.vy = 0;
+      }
+
+      updateHUD();
+      if (lives <= 0) {
+        triggerGameOver();
+      }
+    }
+
+    function updateObstacles() {
+      for (const ob of activeObstacles) {
+        ob.angle += 0.14 * ob.dir;
+        if (ob.axis === "x") {
+          ob.x += ob.speed * ob.dir;
+          if (ob.x >= ob.maxPos) {
+            ob.x = ob.maxPos;
+            ob.dir = -1;
+          } else if (ob.x <= ob.minPos) {
+            ob.x = ob.minPos;
+            ob.dir = 1;
+          }
+        } else {
+          ob.y += ob.speed * ob.dir;
+          if (ob.y >= ob.maxPos) {
+            ob.y = ob.maxPos;
+            ob.dir = -1;
+          } else if (ob.y <= ob.minPos) {
+            ob.y = ob.minPos;
+            ob.dir = 1;
+          }
+        }
+      }
+    }
+
+    function checkObstacleCollisions(player) {
+      const hitRadius = Math.max(8, player.w * 0.35);
+      for (const ob of activeObstacles) {
+        if (circleRectOverlap(ob.x, ob.y, ob.r - 2, player)) {
+          handlePlayerDamage(player, "톱날 장애물 충돌! -1♥");
+          // 살짝 밀어내기
+          const px = player.x + player.w / 2;
+          player.vx = px < ob.x ? -4.5 : 4.5;
+          player.vy = -6.5;
+          break;
+        }
+      }
+      void hitRadius;
+    }
+
+    function updatePlayer(player, moveLeft, moveRight, jumpPressed, st) {
+      if (player.invulnTimer > 0) {
+        player.invulnTimer -= 1;
+      }
+
+      player.vx = 0;
+      if (moveLeft) player.vx -= MOVE_SPEED;
+      if (moveRight) player.vx += MOVE_SPEED;
+
+      player.x += player.vx;
+      if (player.x < 0) player.x = 0;
+      if (player.x + player.w > WORLD_W) player.x = WORLD_W - player.w;
+
+      if (jumpPressed && player.onGround) {
+        player.vy = JUMP_FORCE;
+        player.onGround = false;
+        spawnParticles(
+          player.x + player.w / 2,
+          player.y + player.h,
+          player.kind === "water" ? "#7dd3fc" : "#fda4af",
+          6
+        );
+      }
+
+      const prevBottom = player.y + player.h;
+      player.vy += GRAVITY;
+      if (player.vy > 14) player.vy = 14;
+      player.y += player.vy;
+      player.onGround = false;
+
+      if (player.vy >= 0) {
+        for (const plat of st.platforms) {
+          if (!canPassPlatform(player, plat)) continue;
+          const withinX = player.x + player.w - 4 > plat.x && player.x + 4 < plat.x + plat.w;
+          const crossedTop = prevBottom <= plat.y + 8 && player.y + player.h >= plat.y;
+          if (withinX && crossedTop) {
+            player.y = plat.y - player.h;
+            player.vy = 0;
+            player.onGround = true;
+            break;
+          }
+        }
+      }
+
+      if (player.y + player.h > WORLD_H) {
+        player.y = WORLD_H - player.h;
+        player.vy = 0;
+        player.onGround = true;
+      }
+
+      // 물/불 웅덩이 판정
+      for (const hz of st.hazards) {
+        const hitBox = {
+          x: hz.x + 3,
+          y: hz.y + 4,
+          w: Math.max(4, hz.w - 6),
+          h: Math.max(4, hz.h - 4)
+        };
+        if (rectsOverlap(player, hitBox)) {
+          if (player.kind === "water" && hz.kind === "fire") {
+            handlePlayerDamage(player, "불에 데였어요! -1♥");
+          } else if (player.kind === "fire" && hz.kind === "water") {
+            handlePlayerDamage(player, "물에 젖었어요! -1♥");
+          }
+        }
+      }
+
+      // 움직이는 톱날 장애물 판정
+      checkObstacleCollisions(player);
+
+      // 출구 문 도달 판정
+      const targetDoor = player.kind === "water" ? st.doors.water : st.doors.fire;
+      const centerX = player.x + player.w / 2;
+      const centerY = player.y + player.h / 2;
+      player.inDoor =
+        centerX >= targetDoor.x &&
+        centerX <= targetDoor.x + targetDoor.w &&
+        centerY >= targetDoor.y &&
+        centerY <= targetDoor.y + targetDoor.h;
+    }
+
+    function updateGems(player) {
+      for (const gem of activeGems) {
+        if (gem.collected) continue;
+        gem.bobPhase += 0.07;
+
+        const px = player.x + player.w / 2;
+        const py = player.y + player.h / 2;
+        const dx = px - gem.x;
+        const dy = py - gem.y;
+        const pickupRadius = gem.r + 17;
+
+        if (dx * dx + dy * dy <= pickupRadius * pickupRadius) {
+          const canCollect = gem.kind === "star" || gem.kind === player.kind;
+          if (canCollect) {
+            gem.collected = true;
+            const pts = gem.kind === "star" ? 250 : 100;
+            score += pts;
+            updateHUD();
+
+            const pColor =
+              gem.kind === "star" ? "#fde047" : gem.kind === "water" ? "#38bdf8" : "#fb7185";
+            spawnParticles(gem.x, gem.y, pColor, 14);
+            addPopup(gem.x, gem.y - 6, `+${pts}`, pColor);
+          }
+        }
+      }
+    }
+
+    function updateEffects() {
+      for (let i = popups.length - 1; i >= 0; i--) {
+        popups[i].y -= 0.85;
+        popups[i].life -= 1;
+        if (popups[i].life <= 0) popups.splice(i, 1);
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.x += pt.vx;
+        pt.y += pt.vy;
+        pt.vy += 0.12;
+        pt.life -= 1;
+        if (pt.life <= 0) particles.splice(i, 1);
+      }
+
+      if (stageBannerTimer > 0) {
+        stageBannerTimer -= 1;
+      }
+    }
+
+    function updateGame() {
+      if (gameState !== "PLAYING") {
+        updateEffects();
+        return;
+      }
+
+      updateObstacles();
+
+      const st = STAGES[currentStageIndex];
+
+      let wLeft = keys.a;
+      let wRight = keys.d;
+      let wJump = keys.w;
+
+      let fLeft = keys.ArrowLeft;
+      let fRight = keys.ArrowRight;
+      let fJump = keys.ArrowUp;
+
+      if (touchInput.left) {
+        if (touchControlMode === "BOTH" || touchControlMode === "WATER") wLeft = true;
+        if (touchControlMode === "BOTH" || touchControlMode === "FIRE") fLeft = true;
+      }
+      if (touchInput.right) {
+        if (touchControlMode === "BOTH" || touchControlMode === "WATER") wRight = true;
+        if (touchControlMode === "BOTH" || touchControlMode === "FIRE") fRight = true;
+      }
+      if (touchInput.jump) {
+        if (touchControlMode === "BOTH" || touchControlMode === "WATER") wJump = true;
+        if (touchControlMode === "BOTH" || touchControlMode === "FIRE") fJump = true;
+      }
+
+      updatePlayer(waterPlayer, wLeft, wRight, wJump, st);
+      updatePlayer(firePlayer, fLeft, fRight, fJump, st);
+
+      updateGems(waterPlayer);
+      updateGems(firePlayer);
+      updateEffects();
+
+      if (waterPlayer.inDoor && firePlayer.inDoor) {
+        score += 500;
+        clearedStageCount += 1;
+        const nextIdx = (currentStageIndex + 1) % STAGES.length;
+        updateHUD();
+        loadStage(nextIdx);
+        addPopup(WORLD_W / 2, WORLD_H / 2 - 30, "STAGE CLEAR! +500", "#fde047");
+      }
+    }
+
+    // =========================================================================
+    // 9. 캔버스 렌더링
+    // =========================================================================
+    function drawBackground() {
+      const grad = ctx.createLinearGradient(0, 0, 0, WORLD_H);
+      grad.addColorStop(0, "#111936");
+      grad.addColorStop(1, "#090d1c");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.035)";
+      ctx.lineWidth = 1;
+      for (let x = 0; x <= WORLD_W; x += 40) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, WORLD_H);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= WORLD_H; y += 40) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(WORLD_W, y);
+        ctx.stroke();
+      }
+    }
+
+    function drawPlatforms(st) {
+      for (const plat of st.platforms) {
+        if (plat.type === "waterOnly") {
+          ctx.fillStyle = "rgba(56, 189, 248, 0.25)";
+          ctx.strokeStyle = "#38bdf8";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(plat.x, plat.y, plat.w, plat.h, 6);
+          ctx.fill();
+          ctx.stroke();
+        } else if (plat.type === "fireOnly") {
+          ctx.fillStyle = "rgba(251, 113, 133, 0.25)";
+          ctx.strokeStyle = "#fb7185";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(plat.x, plat.y, plat.w, plat.h, 6);
+          ctx.fill();
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = "#334155";
+          ctx.strokeStyle = "#64748b";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.roundRect(plat.x, plat.y, plat.w, plat.h, 5);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+    }
+
+    function drawHazards(st, timeSec) {
+      for (const hz of st.hazards) {
+        const isWater = hz.kind === "water";
+        const grad = ctx.createLinearGradient(0, hz.y, 0, hz.y + hz.h);
+        if (isWater) {
+          grad.addColorStop(0, "#38bdf8");
+          grad.addColorStop(1, "#0284c7");
+        } else {
+          grad.addColorStop(0, "#fb7185");
+          grad.addColorStop(1, "#e11d48");
+        }
+
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.roundRect(hz.x, hz.y, hz.w, hz.h, [8, 8, 2, 2]);
+        ctx.fill();
+
+        ctx.fillStyle = isWater ? "rgba(224, 242, 254, 0.55)" : "rgba(254, 240, 138, 0.65)";
+        const waveX = hz.x + ((timeSec * 28) % Math.max(16, hz.w - 14));
+        ctx.beginPath();
+        ctx.arc(waveX, hz.y + 4, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 움직이는 톱날 장애물 그리기
+    function drawObstacles() {
+      for (const ob of activeObstacles) {
+        ctx.save();
+        ctx.translate(ob.x, ob.y);
+
+        // 이동 경로 궤적 표시
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.strokeStyle = "rgba(251, 146, 60, 0.24)";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        if (ob.axis === "x") {
+          ctx.moveTo(ob.minPos, ob.y);
+          ctx.lineTo(ob.maxPos, ob.y);
+        } else {
+          ctx.moveTo(ob.x, ob.minPos);
+          ctx.lineTo(ob.x, ob.maxPos);
+        }
+        ctx.stroke();
+        ctx.restore();
+
+        // 회전하는 톱니 날개
+        ctx.rotate(ob.angle);
+        const teeth = 8;
+        ctx.fillStyle = "#f97316";
+        ctx.strokeStyle = "#fdba74";
+        ctx.lineWidth = 1.5;
+
+        ctx.beginPath();
+        for (let i = 0; i < teeth * 2; i++) {
+          const rad = i % 2 === 0 ? ob.r + 3 : ob.r - 4;
+          const a = (Math.PI * i) / teeth;
+          const px = Math.cos(a) * rad;
+          const py = Math.sin(a) * rad;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // 중앙 핵
+        ctx.fillStyle = "#1e293b";
+        ctx.beginPath();
+        ctx.arc(0, 0, ob.r * 0.42, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+    }
+
+    function drawGems() {
+      for (const gem of activeGems) {
+        if (gem.collected) continue;
+        const bobY = gem.y + Math.sin(gem.bobPhase) * 4;
+
+        ctx.save();
+        ctx.translate(gem.x, bobY);
+
+        if (gem.kind === "water") {
+          ctx.fillStyle = "#38bdf8";
+          ctx.shadowColor = "#38bdf8";
+          ctx.shadowBlur = 10;
+        } else if (gem.kind === "fire") {
+          ctx.fillStyle = "#fb7185";
+          ctx.shadowColor = "#fb7185";
+          ctx.shadowBlur = 10;
+        } else {
+          ctx.fillStyle = "#fde047";
+          ctx.shadowColor = "#fde047";
+          ctx.shadowBlur = 12;
+        }
+
+        ctx.beginPath();
+        ctx.moveTo(0, -gem.r);
+        ctx.lineTo(gem.r * 0.85, 0);
+        ctx.lineTo(0, gem.r);
+        ctx.lineTo(-gem.r * 0.85, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = "rgba(255, 255, 255, 0.65)";
+        ctx.beginPath();
+        ctx.arc(-2, -3, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+    }
+
+    function drawDoors(st) {
+      const doorConfigs = [
+        { door: st.doors.water, active: waterPlayer.inDoor, color: "#38bdf8", label: "💧" },
+        { door: st.doors.fire, active: firePlayer.inDoor, color: "#fb7185", label: "🔥" }
+      ];
+
+      for (const cfg of doorConfigs) {
+        const { door, active, color, label } = cfg;
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = active ? 3.5 : 2;
+        ctx.fillStyle = active ? `${color}55` : "rgba(15, 23, 42, 0.75)";
+        ctx.beginPath();
+        ctx.roundRect(door.x, door.y, door.w, door.h, [14, 14, 2, 2]);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.font = "18px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(label, door.x + door.w / 2, door.y + door.h / 2);
+        ctx.restore();
+      }
+    }
+
+    function drawPlayer(player) {
+      if (player.invulnTimer > 0 && Math.floor(player.invulnTimer / 5) % 2 === 0) {
+        return;
+      }
+
+      const isWater = player.kind === "water";
+      const cx = player.x + player.w / 2;
+      const cy = player.y + player.h / 2;
+
+      ctx.save();
+      ctx.fillStyle = isWater ? "#38bdf8" : "#fb7185";
+      ctx.shadowColor = isWater ? "#0284c7" : "#e11d48";
+      ctx.shadowBlur = 10;
+
+      ctx.beginPath();
+      ctx.roundRect(player.x, player.y, player.w, player.h, [14, 14, 6, 6]);
+      ctx.fill();
+
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#0f172a";
+      const eyeOffsetX = player.vx < 0 ? -2 : player.vx > 0 ? 2 : 0;
+      ctx.beginPath();
+      ctx.arc(cx - 5 + eyeOffsetX, cy - 3, 2.7, 0, Math.PI * 2);
+      ctx.arc(cx + 5 + eyeOffsetX, cy - 3, 2.7, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.font = "bold 11px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = isWater ? "#bae6fd" : "#fecdd3";
+      ctx.fillText(isWater ? "물" : "불", cx, player.y - 6);
+
+      ctx.restore();
+    }
+
+    function drawStageBanner(st) {
+      if (stageBannerTimer <= 0 || gameState !== "PLAYING") return;
+      const alpha = Math.min(1, stageBannerTimer / 25);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
+      ctx.beginPath();
+      ctx.roundRect(WORLD_W / 2 - 140, 22, 280, 36, 12);
+      ctx.fill();
+
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "bold 15px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(st.name, WORLD_W / 2, 40);
+      ctx.restore();
+    }
+
+    function drawPopupsAndParticles() {
+      for (const pt of particles) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, pt.life / 40);
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      for (const pop of popups) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, pop.life / 20);
+        ctx.font = "900 15px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = pop.color;
+        ctx.shadowColor = "#000";
+        ctx.shadowBlur = 4;
+        ctx.fillText(pop.text, pop.x, pop.y);
+        ctx.restore();
+      }
+    }
+
+    function render(nowMs) {
+      const st = STAGES[currentStageIndex];
+      drawBackground();
+      drawDoors(st);
+      drawPlatforms(st);
+      drawHazards(st, nowMs / 1000);
+      drawObstacles();
+      drawGems();
+      drawPlayer(waterPlayer);
+      drawPlayer(firePlayer);
+      drawPopupsAndParticles();
+      drawStageBanner(st);
+    }
+
+    function gameLoop(nowMs) {
+      updateGame();
+      render(nowMs);
+      requestAnimationFrame(gameLoop);
+    }
+
+    // =========================================================================
+    // 10. Firebase Realtime Database REST API 연동 (TOP 3 랭킹)
+    // =========================================================================
+    function sanitizeNickname(raw) {
+      return String(raw || "").trim();
+    }
+
+    function isValidNickname(nick) {
+      return /^[가-힣a-zA-Z0-9]{2,6}$/.test(nick);
+    }
+
+    function normalizeTop3Data(rawData) {
+      if (!Array.isArray(rawData)) return [];
+      return rawData
+        .filter((item) => item && typeof item.nickname === "string" && typeof item.score === "number")
+        .map((item) => ({
+          nickname: sanitizeNickname(item.nickname).slice(0, 6),
+          score: Math.max(0, Math.floor(item.score))
+        }))
+        .filter((item) => item.nickname.length >= 2)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 3);
+    }
+
+    function renderTop3List(entries) {
+      const medals = ["🥇", "🥈", "🥉"];
+      rankListEl.innerHTML = "";
+
+      for (let i = 0; i < 3; i++) {
+        const li = document.createElement("li");
+        li.className = "rank-item";
+
+        const leftDiv = document.createElement("div");
+        leftDiv.className = "rank-left";
+
+        const medalSpan = document.createElement("span");
+        medalSpan.className = "rank-medal";
+        medalSpan.textContent = medals[i];
+
+        const nickSpan = document.createElement("span");
+        nickSpan.className = "rank-nick";
+
+        const scoreSpan = document.createElement("span");
+        scoreSpan.className = "rank-score";
+
+        if (entries[i]) {
+          nickSpan.textContent = entries[i].nickname;
+          scoreSpan.textContent = `${entries[i].score.toLocaleString("ko-KR")}점`;
+        } else {
+          nickSpan.textContent = "기록 없음";
+          nickSpan.style.color = "#64748b";
+          scoreSpan.textContent = "-";
+        }
+
+        leftDiv.appendChild(medalSpan);
+        leftDiv.appendChild(nickSpan);
+        li.appendChild(leftDiv);
+        li.appendChild(scoreSpan);
+        rankListEl.appendChild(li);
+      }
+    }
+
+    async function fetchTop3Ranking() {
+      try {
+        const res = await fetch(RANKING_ENDPOINT, { method: "GET", cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const top3 = normalizeTop3Data(data);
+        renderTop3List(top3);
+        return top3;
+      } catch (err) {
+        console.error("랭킹 불러오기 오류:", err);
+        renderTop3List([]);
+        rankStatusMsg.textContent = "랭킹을 불러오지 못했어요. 네트워크를 확인해 주세요.";
+        return [];
+      }
+    }
+
+    async function saveRanking() {
+      if (isSavingScore || hasSubmittedThisRun) return;
+
+      const nick = sanitizeNickname(nicknameInput.value);
+      if (!isValidNickname(nick)) {
+        rankStatusMsg.textContent = "닉네임은 한글, 영문, 숫자 2~6글자로 입력해 주세요!";
+        nicknameInput.focus();
+        return;
+      }
+
+      isSavingScore = true;
+      saveRankBtn.disabled = true;
+      nicknameInput.disabled = true;
+      rankStatusMsg.textContent = "기록을 저장하는 중...";
+
+      try {
+        const getRes = await fetch(RANKING_ENDPOINT, { method: "GET", cache: "no-store" });
+        if (!getRes.ok) throw new Error(`GET 실패 (${getRes.status})`);
+        const existingRaw = await getRes.json();
+        const existingList = normalizeTop3Data(existingRaw);
+
+        const mergedTop3 = [...existingList, { nickname: nick, score }]
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 3);
+
+        const putRes = await fetch(RANKING_ENDPOINT, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(mergedTop3)
+        });
+        if (!putRes.ok) throw new Error(`PUT 실패 (${putRes.status})`);
+
+        hasSubmittedThisRun = true;
+        renderTop3List(mergedTop3);
+        rankStatusMsg.textContent = "TOP 3 랭킹이 업데이트되었어요! 🎉";
+      } catch (err) {
+        console.error("기록 저장 오류:", err);
+        isSavingScore = false;
+        saveRankBtn.disabled = false;
+        nicknameInput.disabled = false;
+        rankStatusMsg.textContent = "저장 중 오류가 발생했어요. 다시 시도해 주세요.";
+      }
+    }
+
+    // =========================================================================
+    // 11. 키보드 및 터치 이벤트 연결
+    // =========================================================================
+    window.addEventListener("keydown", (e) => {
+      const k = e.key;
+      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(k)) {
+        e.preventDefault();
+      }
+
+      if (k === "a" || k === "A") keys.a = true;
+      if (k === "d" || k === "D") keys.d = true;
+      if (k === "w" || k === "W") keys.w = true;
+      if (k === "ArrowLeft") keys.ArrowLeft = true;
+      if (k === "ArrowRight") keys.ArrowRight = true;
+      if (k === "ArrowUp") keys.ArrowUp = true;
+
+      if ((k === "r" || k === "R") && gameState === "PLAYING") {
+        startNewGame();
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      const k = e.key;
+      if (k === "a" || k === "A") keys.a = false;
+      if (k === "d" || k === "D") keys.d = false;
+      if (k === "w" || k === "W") keys.w = false;
+      if (k === "ArrowLeft") keys.ArrowLeft = false;
+      if (k === "ArrowRight") keys.ArrowRight = false;
+      if (k === "ArrowUp") keys.ArrowUp = false;
+    });
+
+    function bindHoldButton(btnEl, inputKey) {
+      const press = (ev) => {
+        ev.preventDefault();
+        touchInput[inputKey] = true;
+        btnEl.classList.add("pressed");
+      };
+      const release = (ev) => {
+        ev.preventDefault();
+        touchInput[inputKey] = false;
+        btnEl.classList.remove("pressed");
+      };
+
+      btnEl.addEventListener("pointerdown", press);
+      btnEl.addEventListener("pointerup", release);
+      btnEl.addEventListener("pointerleave", release);
+      btnEl.addEventListener("pointercancel", release);
+    }
+
+    bindHoldButton(btnLeft, "left");
+    bindHoldButton(btnRight, "right");
+    bindHoldButton(btnJump, "jump");
+
+    btnControlMode.addEventListener("click", () => {
+      btnControlMode.classList.remove("active-both", "active-water", "active-fire");
+      if (touchControlMode === "BOTH") {
+        touchControlMode = "WATER";
+        btnControlMode.textContent = "조작: 💧 물 정령";
+        btnControlMode.classList.add("active-water");
+        modeHelperText.textContent = "지금 파란 물만 움직여요";
+      } else if (touchControlMode === "WATER") {
+        touchControlMode = "FIRE";
+        btnControlMode.textContent = "조작: 🔥 불 정령";
+        btnControlMode.classList.add("active-fire");
+        modeHelperText.textContent = "지금 빨간 불만 움직여요";
+      } else {
+        touchControlMode = "BOTH";
+        btnControlMode.textContent = "조작: 둘 다 함께";
+        btnControlMode.classList.add("active-both");
+        modeHelperText.textContent = "탭해서 물/불/둘다 전환";
+      }
+    });
+
+    startBtn.addEventListener("click", startNewGame);
+    restartBtn.addEventListener("click", startNewGame);
+    homeBtn.addEventListener("click", returnToStartScreen);
+    saveRankBtn.addEventListener("click", saveRanking);
+
+    nicknameInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        saveRanking();
+      }
+    });
+
+    // =========================================================================
+    // 12. 초기 화면 세팅 및 게임 루프 시작
+    // =========================================================================
+    loadStage(selectedStartStage);
+    renderTop3List([]);
+    requestAnimationFrame(gameLoop);
+  </script>
+</body>
+</html>
